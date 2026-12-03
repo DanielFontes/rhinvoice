@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import unicodedata
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from datetime import date
 from typing import TYPE_CHECKING, Self
 from uuid import UUID
@@ -18,7 +20,9 @@ from rhinvoice.application.backup.ports import (
     RunStatus,
 )
 from rhinvoice.application.catalog.ports import ArticleQuery, ArticleSort
-from rhinvoice.application.common import Page, SortDirection
+from rhinvoice.application.common import Page, PageRequest, SortDirection
+from rhinvoice.application.errors import ConflictError
+from rhinvoice.application.supplier.handlers import Supplier, SupplierDetails, SupplierTotal
 from rhinvoice.application.customer.ports import CustomerQuery, CustomerSort
 from rhinvoice.application.document.ports import (
     BadDebt,
@@ -31,6 +35,8 @@ from rhinvoice.application.document.ports import (
     DocumentSort,
     DocumentSummary,
     MonthlyRevenue,
+    SupplierCostBreakdown,
+    OpenSupplierCosts,
 )
 from rhinvoice.application.importing.ports import ImportTemplate
 from rhinvoice.application.onboarding.ports import OnboardingMarks
@@ -43,12 +49,14 @@ from rhinvoice.domain.document.attachment import Attachment
 from rhinvoice.domain.document.document import (
     OPEN_INVOICE_STATUSES,
     DisplayStatus,
+    DocumentOrigin,
     DocumentStatus,
     DocumentType,
     EventKind,
 )
 from rhinvoice.domain.document.export import ExportPeriod
 from rhinvoice.domain.document.lines import DocumentLine
+from rhinvoice.domain.document.supplier_cost import SupplierCost
 from rhinvoice.domain.dunning.reminder import DEFAULT_LEVELS, DunningLevel, Reminder
 from rhinvoice.domain.idempotency.request import KeyState, StoredRequest
 from rhinvoice.domain.identity.session import Session
@@ -113,6 +121,9 @@ class Store:
     )
     documents: dict[UUID, StoredDocument] = field(default_factory=dict[UUID, StoredDocument])
     text_templates: dict[UUID, TextTemplate] = field(default_factory=dict[UUID, TextTemplate])
+    suppliers: dict[int, Supplier] = field(default_factory=dict[int, Supplier])
+    costs: dict[UUID, SupplierCost] = field(default_factory=dict[UUID, SupplierCost])
+    receipts: dict[UUID, tuple[str, bytes]] = field(default_factory=dict[UUID, tuple[str, bytes]])
     pdfs: dict[UUID, bytes] = field(default_factory=dict[UUID, bytes])
     e_invoices: dict[UUID, bytes] = field(default_factory=dict[UUID, bytes])
     attachments: dict[UUID, tuple[Attachment, bytes]] = field(
@@ -419,7 +430,7 @@ class InMemoryCustomerRepository:
     def __init__(self, data: dict[UUID, Customer]) -> None:
         self.data = data
 
-    def get(self, customer_id: UUID) -> Customer | None:
+    def get(self, customer_id: UUID, *, for_update: bool = False) -> Customer | None:
         return self.data.get(customer_id)
 
     def number_exists(self, number: str, *, exclude_id: UUID | None = None) -> bool:
@@ -439,6 +450,7 @@ class InMemoryCustomerRepository:
             customer
             for customer in self.data.values()
             if (query.include_archived or not customer.archived)
+            and (query.include_provisional or not customer.provisional)
             and (
                 not query.search.strip()
                 or _matches(
@@ -544,18 +556,78 @@ def _document_date(document: Document, zone: ZoneInfo) -> date:
     return document.content.issue_date or local
 
 
-def _selected(stored: StoredDocument, query: DocumentQuery, *, with_status: bool = True) -> bool:
+def _selected(
+    stored: StoredDocument, query: DocumentQuery, costs: Mapping[UUID, SupplierCost], *, with_status: bool = True
+) -> bool:
     document = stored.document
     status = document.display_status(query.today)
     customer = query.customer_id
+    cost = costs.get(document.id)
     return (
         document.type in query.types
+        and (query.supplier_id is None or (cost is not None and cost.supplier_id == query.supplier_id))
+        and (not with_status or not query.supplier_unpaid or (
+            cost is not None and not cost.paid
+            and (query.supplier_currency is None or cost.currency == query.supplier_currency)
+        ))
         and (not with_status or not query.statuses or status in query.statuses)
         and (customer is None or document.content.customer_id == customer)
         and (query.origin is None or document.origin is query.origin)
         and (query.year is None or _document_date(document, query.zone).year == query.year)
         and all(_matches(word, [stored.index.search_text]) for word in query.search.split())
     )
+
+
+class InMemorySupplierRepository:
+    def __init__(self, data: dict[int, Supplier], costs: dict[UUID, SupplierCost]) -> None:
+        self.data = data
+        self.costs = costs
+
+    def search(self, q: str, *, archived: bool, page: PageRequest) -> Page[Supplier]:
+        matches = []
+        for item in self.data.values():
+            d = item.details
+            terms = f"{item.id} {d.name} {d.city} {d.postal_code} {d.email}".casefold()
+            if (archived or not d.archived) and all(word in terms for word in q.casefold().split()):
+                matches.append(item)
+        matches.sort(key=lambda item: (item.details.name.casefold(), item.id))
+        return _page(matches, page.offset, page.limit)
+
+    def get(self, supplier_id: int, *, for_update: bool = False) -> Supplier | None:
+        return self.data.get(supplier_id)
+
+    def _save(self, supplier_id: int, details: SupplierDetails) -> Supplier:
+        if any(item.id != supplier_id and item.details.name.lower() == details.name.lower()
+               for item in self.data.values()):
+            raise ConflictError("supplier name already exists", code="supplier_name_taken")
+        supplier = Supplier(supplier_id, details)
+        self.data[supplier_id] = supplier
+        return supplier
+
+    def create(self, details: SupplierDetails) -> Supplier:
+        return self._save(max(self.data, default=0) + 1, details)
+
+    def update(self, supplier_id: int, details: SupplierDetails) -> Supplier | None:
+        return self._save(supplier_id, details) if supplier_id in self.data else None
+
+    def by_name_or_create(self, name: str) -> Supplier:
+        for item in self.data.values():
+            if item.details.name.lower() == name.lower():
+                return item
+        return self.create(SupplierDetails(name))
+
+    def totals(self) -> list[SupplierTotal]:
+        totals: dict[tuple[int, Currency], SupplierTotal] = {}
+        for cost in self.costs.values():
+            assert cost.supplier_id is not None
+            item = self.data[cost.supplier_id]
+            key = (item.id, cost.currency)
+            old = totals.get(key, SupplierTotal(item.id, item.details.name, cost.currency,
+                                                0, Decimal(0), Decimal(0)))
+            totals[key] = replace(old, jobs=old.jobs + 1, actual=old.actual + (cost.actual or 0),
+                                  outstanding_estimate=old.outstanding_estimate
+                                  + (cost.expected if cost.actual is None else 0))
+        return sorted(totals.values(), key=lambda row: (row.currency, -row.actual, row.name.lower()))
 
 
 class InMemoryDocumentRepository:
@@ -565,10 +637,16 @@ class InMemoryDocumentRepository:
         pdfs: dict[UUID, bytes],
         e_invoices: dict[UUID, bytes],
         attachments: dict[UUID, tuple[Attachment, bytes]],
+        costs: dict[UUID, SupplierCost],
+        receipts: dict[UUID, tuple[str, bytes]],
+        suppliers: dict[int, Supplier],
     ) -> None:
         self.data = data
         self.pdfs = pdfs
         self.e_invoices = e_invoices
+        self.costs = costs
+        self.suppliers = suppliers
+        self.receipts = receipts
         self.saved_attachments = attachments
         self.locked: list[UUID] = []
 
@@ -577,6 +655,20 @@ class InMemoryDocumentRepository:
             self.locked.append(document_id)
         stored = self.data.get(document_id)
         return None if stored is None else stored.document
+
+    def has_customer_business(self, customer_id: UUID, today: date) -> bool:
+        return any(
+            document.content.customer_id == customer_id
+            and (
+                document.type is DocumentType.INVOICE
+                or (
+                    document.type is DocumentType.QUOTE
+                    and document.display_status(today)
+                    in (DisplayStatus.DRAFT, DisplayStatus.SENT, DisplayStatus.ACCEPTED)
+                )
+            )
+            for document in (stored.document for stored in self.data.values())
+        )
 
     def add(self, document: Document, index: DocumentIndex) -> None:
         assert document.id not in self.data
@@ -587,10 +679,48 @@ class InMemoryDocumentRepository:
         self.data[document.id] = StoredDocument(document, index)
 
     def delete(self, document_id: UUID) -> None:
+        self.delete_cost(document_id)
         del self.data[document_id]
         for attachment_id, (attachment, _) in list(self.saved_attachments.items()):
             if attachment.document_id == document_id:
                 del self.saved_attachments[attachment_id]
+
+    def lock_for_removal(self) -> None:
+        pass
+
+    def has_newer_numbered(self, document: Document) -> bool:
+        return any(
+            stored.document.type is document.type
+            and stored.document.number is not None
+            and stored.document.id != document.id
+            and (
+                (
+                    stored.document.origin is DocumentOrigin.RHINVOICE
+                    and stored.document.issued_at > document.issued_at
+                )
+                or stored.document.content.issue_date > document.content.issue_date
+                or (
+                    re.sub(r"[0-9]", "", stored.document.number)
+                    == re.sub(r"[0-9]", "", document.number or "")
+                    and re.sub(r"\d+", lambda match: match[0].zfill(30), stored.document.number)
+                    > re.sub(r"\d+", lambda match: match[0].zfill(30), document.number or "")
+                )
+            )
+            for stored in self.data.values()
+        )
+
+    def delete_numbered(self, document_ids: Sequence[UUID]) -> None:
+        for key, stored in list(self.data.items()):
+            document = stored.document
+            if document.source_id in document_ids:
+                document = replace(document, source_id=None)
+            if document.converted_to_id in document_ids:
+                document = replace(document, converted_to_id=None)
+            self.data[key] = replace(stored, document=document)
+        for document_id in document_ids:
+            self.pdfs.pop(document_id, None)
+            self.e_invoices.pop(document_id, None)
+            self.delete(document_id)
 
     def number_exists(self, document_type: DocumentType, number: str) -> bool:
         return any(
@@ -630,7 +760,7 @@ class InMemoryDocumentRepository:
         found = [
             self._summary(stored, query.today)
             for stored in self.data.values()
-            if _selected(stored, query)
+            if _selected(stored, query, self.costs)
         ]
         descending = query.direction is SortDirection.DESC
         # Created first, then the sort key: equal keys keep the creation order.
@@ -642,6 +772,26 @@ class InMemoryDocumentRepository:
     def issued_between(self, start: date, end: date) -> list[Document]:
         period = ExportPeriod(start, end)
         return [stored.document for stored in self.data.values() if period.selects(stored.document)]
+
+    def costs_of(self, ids: Sequence[UUID]) -> dict[UUID, tuple[SupplierCost, str | None]]:
+        return {
+            key: (replace(cost, supplier=self.suppliers[cost.supplier_id].details.name),
+                  self.receipts[key][0] if key in self.receipts else None)
+            for key in ids if (cost := self.costs.get(key)) is not None and cost.supplier_id is not None
+        }
+
+    def save_cost(self, document_id: UUID, cost: SupplierCost) -> None:
+        self.costs[document_id] = cost
+
+    def delete_cost(self, document_id: UUID) -> None:
+        self.costs.pop(document_id, None)
+        self.receipts.pop(document_id, None)
+
+    def save_receipt(self, document_id: UUID, name: str, content: bytes) -> None:
+        self.receipts[document_id] = (name, content)
+
+    def receipt(self, document_id: UUID) -> tuple[str, bytes] | None:
+        return self.receipts.get(document_id)
 
     def get_pdf(self, document_id: UUID) -> bytes | None:
         return self.pdfs.get(document_id)
@@ -703,7 +853,7 @@ class InMemoryDocumentRepository:
         for stored in self.data.values():
             document = stored.document
             if document.type is not DocumentType.CANCELLATION and _selected(
-                stored, query, with_status=False
+                stored, query, self.costs, with_status=False
             ):
                 status = document.display_status(query.today)
                 counts[status] = counts.get(status, 0) + 1
@@ -711,7 +861,7 @@ class InMemoryDocumentRepository:
                 document.status not in {DocumentStatus.DRAFT, DocumentStatus.CANCELLED}
                 and document.type is not DocumentType.CANCELLATION
             )
-            if not counted or not _selected(stored, query):
+            if not counted or not _selected(stored, query, self.costs):
                 continue
             currency = document.content.currency
             zero = Money.zero(currency)
@@ -732,7 +882,24 @@ class InMemoryDocumentRepository:
             totals=[totals[currency] for currency in sorted(totals)],
             status_counts=counts,
             years=sorted(years, reverse=True),
+            supplier_unpaid_count=sum(
+                _selected(stored, replace(query, statuses=frozenset(), supplier_unpaid=True), self.costs)
+                for stored in self.data.values()
+            ),
         )
+
+    def open_supplier_costs(self) -> list[OpenSupplierCosts]:
+        rows = {}
+        for cost in self.costs.values():
+            if cost.paid:
+                continue
+            row = rows.get(cost.currency, OpenSupplierCosts(cost.currency, 0, Decimal(0), Decimal(0)))
+            estimated = cost.expected if cost.actual is None else Decimal(0)
+            rows[cost.currency] = OpenSupplierCosts(
+                cost.currency, row.count + 1, row.total + (cost.actual or 0) + estimated,
+                row.estimated + estimated,
+            )
+        return [rows[currency] for currency in sorted(rows)]
 
     def figures(self, today: date) -> list[CurrencyFigures]:
         by_currency: dict[Currency, CurrencyFigures] = {}
@@ -761,23 +928,34 @@ class InMemoryDocumentRepository:
             )
         return [by_currency[currency] for currency in sorted(by_currency)]
 
-    def revenue_by_month(self, since: date) -> list[MonthlyRevenue]:
+    def revenue_by_month(self, since: date, until: date | None = None) -> list[MonthlyRevenue]:
         totals: dict[tuple[date, Currency], Money] = {}
+        costs: dict[tuple[date, Currency], Decimal] = {}
         for stored in self.data.values():
             document = stored.document
-            issue_date = document.content.issue_date
+            issued = document.content.issue_date
             if (
                 document.type is DocumentType.QUOTE
                 or document.is_draft
-                or issue_date is None
-                or issue_date < since
+                or issued is None
+                or not since <= issued <= (until or date.max)
             ):
                 continue
-            key = (issue_date.replace(day=1), document.content.currency)
-            totals[key] = totals.get(key, Money.zero(key[1])) + stored.index.net
+            month = issued.replace(day=1)
+            currency = document.content.currency
+            key = (month, currency)
+            totals[key] = totals.get(key, Money.zero(currency)) + stored.index.net
+            cost = self.costs.get(document.id)
+            if document.type is DocumentType.INVOICE and cost is not None:
+                key = (month, cost.currency)
+                value = cost.expected if cost.actual is None else cost.actual
+                costs[key] = costs.get(key, Decimal(0)) + value
         return [
-            MonthlyRevenue(month=month, currency=currency, net=totals[month, currency])
-            for month, currency in sorted(totals)
+            MonthlyRevenue(
+                month, currency, totals.get((month, currency), Money.zero(currency)),
+                costs.get((month, currency), Decimal(0)),
+            )
+            for month, currency in sorted(totals.keys() | costs.keys())
         ]
 
     def revenue_by_customer(self, since: date) -> list[CustomerRevenue]:
@@ -821,6 +999,22 @@ class InMemoryDocumentRepository:
                 continue
             currency = document.content.currency
             totals[currency] = totals.get(currency, Money.zero(currency)) + stored.index.net
+        return totals
+
+    def supplier_costs_between(self, start: date, end: date) -> dict[Currency, SupplierCostBreakdown]:
+        totals: dict[Currency, SupplierCostBreakdown] = {}
+        for doc_id, cost in self.costs.items():
+            document = self.data[doc_id].document
+            issued = document.content.issue_date
+            if (document.type is not DocumentType.INVOICE or document.is_draft
+                    or issued is None or not start <= issued <= end):
+                continue
+            amounts = totals.get(cost.currency, SupplierCostBreakdown())
+            if cost.actual is None:
+                amounts = replace(amounts, estimated=amounts.estimated + cost.expected)
+            else:
+                amounts = replace(amounts, billed=amounts.billed + cost.actual)
+            totals[cost.currency] = amounts
         return totals
 
     def days_to_pay(self, since: date) -> list[tuple[Currency, int]]:
@@ -1199,11 +1393,15 @@ class InMemoryUnitOfWork:
             dict(self.store.articles), self.store.legacy_categories
         )
         self.sequences = InMemoryNumberSequenceRepository(dict(self.store.sequences))
+        self.suppliers = InMemorySupplierRepository(dict(self.store.suppliers), dict(self.store.costs))
         self.documents = InMemoryDocumentRepository(
             dict(self.store.documents),
             dict(self.store.pdfs),
             dict(self.store.e_invoices),
             dict(self.store.attachments),
+            self.suppliers.costs,
+            dict(self.store.receipts),
+            self.suppliers.data,
         )
         self.text_templates = InMemoryTextTemplateRepository(dict(self.store.text_templates))
         self.legal_notices = InMemoryLegalNoticeRepository(dict(self.store.legal_notices))
@@ -1249,6 +1447,9 @@ class InMemoryUnitOfWork:
         self.store.documents = dict(self.documents.data)
         self.store.pdfs = dict(self.documents.pdfs)
         self.store.e_invoices = dict(self.documents.e_invoices)
+        self.store.suppliers = dict(self.suppliers.data)
+        self.store.costs = dict(self.documents.costs)
+        self.store.receipts = dict(self.documents.receipts)
         self.store.attachments = dict(self.documents.saved_attachments)
         self.store.text_templates = dict(self.text_templates.data)
         self.store.legal_notices = dict(self.legal_notices.data)

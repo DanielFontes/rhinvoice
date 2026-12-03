@@ -360,6 +360,84 @@ def test_quote_accept_decline_and_convert(handlers: DocumentHandlers, store: Sto
     assert twice.value.code == "already_converted"
 
 
+@pytest.mark.parametrize("provisional", [False, True])
+@pytest.mark.parametrize("via_invoice", [False, True])
+def test_accepting_a_quote_restores_archived_customer(
+    handlers: DocumentHandlers, store: Store, provisional: bool, via_invoice: bool
+) -> None:
+    quote = handlers.issue(handlers.create(DocumentType.QUOTE, draft_input()).document.id).document
+    customer = replace(store.customers[CUSTOMER], archived=True, provisional=provisional)
+    store.customers[CUSTOMER] = customer
+
+    view = handlers.convert_to_invoice(quote.id) if via_invoice else handlers.accept(quote.id)
+
+    assert store.documents[quote.id].document.status is DocumentStatus.ACCEPTED
+    assert store.customers[CUSTOMER] == customer.restore()
+    assert view.customer == customer.restore()
+
+
+@pytest.mark.parametrize(
+    ("provisional", "other_document", "archived"),
+    [
+        (False, None, False),
+        (True, None, True),
+        (True, "invoice", False),
+        (True, "draft", False),
+        (True, "sent", False),
+        (True, "accepted", False),
+        (True, "expired", True),
+    ],
+)
+def test_decline_archives_only_provisional_customers_without_other_business(
+    handlers: DocumentHandlers,
+    store: Store,
+    provisional: bool,
+    other_document: str | None,
+    archived: bool,
+) -> None:
+    store.customers[CUSTOMER] = replace(store.customers[CUSTOMER], provisional=provisional)
+    if other_document == "invoice":
+        handlers.create(DocumentType.INVOICE, draft_input())
+    elif other_document is not None:
+        due_date = TODAY - timedelta(days=1) if other_document == "expired" else None
+        issue_date = TODAY - timedelta(days=2) if due_date is not None else None
+        other = handlers.create(
+            DocumentType.QUOTE, draft_input(due_date=due_date, issue_date=issue_date)
+        ).document
+        if other_document != "draft":
+            handlers.issue(other.id)
+        if other_document == "accepted":
+            handlers.accept(other.id)
+
+    quote = handlers.issue(handlers.create(DocumentType.QUOTE, draft_input()).document.id).document
+    handlers.decline(quote.id)
+
+    assert store.customers[CUSTOMER].archived is archived
+    assert store.documents[quote.id].document.status is DocumentStatus.DECLINED
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+def test_saving_and_removing_a_quote_updates_provisional_customer_visibility(
+    handlers: DocumentHandlers, store: Store, numbered: bool
+) -> None:
+    store.customers[CUSTOMER] = replace(
+        store.customers[CUSTOMER], provisional=True, archived=True
+    )
+    quote = handlers.create(DocumentType.QUOTE, draft_input()).document
+    assert not store.customers[CUSTOMER].archived
+    other = handlers.create(DocumentType.QUOTE, draft_input()).document
+
+    if numbered:
+        handlers.issue(quote.id)
+        handlers.delete_last(quote.id)
+    else:
+        handlers.delete(quote.id)
+    assert not store.customers[CUSTOMER].archived
+
+    handlers.delete(other.id)
+    assert store.customers[CUSTOMER].archived
+
+
 HEADING = LineInput(kind=LineKind.TEXT, description="Hosting")
 LARGER = replace(HOURS, quantity="20", in_total=InTotal.ALTERNATIVE, alternative_to=1)
 EXTRA = replace(FOOD, in_total=InTotal.OPTIONAL)

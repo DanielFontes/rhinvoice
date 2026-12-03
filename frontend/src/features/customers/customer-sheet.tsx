@@ -29,6 +29,7 @@ interface CustomerSheetProps {
   readonly customerId: string | null;
   /** Prefills the name of a new customer, e.g. what was typed in a search. */
   readonly name?: string;
+  readonly allowProvisional?: boolean;
   readonly defaultCountry: CountryCode;
   /** The saved customer, or null when closed without saving. */
   readonly onDone: (customer: Customer | null) => void;
@@ -38,6 +39,7 @@ interface CustomerSheetProps {
 export function CustomerSheet({
   customerId,
   name = "",
+  allowProvisional = false,
   defaultCountry,
   onDone,
 }: CustomerSheetProps) {
@@ -57,7 +59,12 @@ export function CustomerSheet({
           <DialogDescription>{t("customers.sheetHint")}</DialogDescription>
         </DialogHeader>
         {customerId === null ? (
-          <NewCustomer name={name} defaultCountry={defaultCountry} onDone={onDone} />
+          <NewCustomer
+            name={name}
+            defaultCountry={defaultCountry}
+            allowProvisional={allowProvisional}
+            onDone={onDone}
+          />
         ) : (
           <EditCustomer customerId={customerId} onDone={onDone} />
         )}
@@ -69,16 +76,25 @@ export function CustomerSheet({
 function NewCustomer({
   name,
   defaultCountry,
+  allowProvisional,
   onDone,
 }: Required<Omit<CustomerSheetProps, "customerId">>) {
   const { t, locale } = useI18n();
   const create = useCreateCustomer();
   return (
     <CustomerForm
-      defaultValues={{ ...emptyCustomer(defaultCountry), company_name: name.trim() }}
+      defaultValues={{
+        ...emptyCustomer(defaultCountry),
+        company_name: name.trim(),
+        provisional: allowProvisional,
+      }}
       submitLabel={t("customers.createAndChoose")}
+      allowProvisional={allowProvisional}
       onSubmit={async (values) => {
-        const customer = await create.mutateAsync(formToRequest(values, locale));
+        const customer = await create.mutateAsync({
+          ...formToRequest(values, locale),
+          ...(allowProvisional && values.provisional ? { provisional: true } : {}),
+        });
         toast.success(t("customers.created", { name: customer.display_name }));
         onDone(customer);
       }}
@@ -102,8 +118,12 @@ function EditCustomer({
   return (
     <CustomerForm
       defaultValues={customerToForm(query.data, locale)}
+      allowProvisional={query.data.provisional}
       onSubmit={async (values) => {
-        const customer = await update.mutateAsync(formToRequest(values, locale));
+        const customer = await update.mutateAsync({
+          ...formToRequest(values, locale),
+          ...(query.data.provisional && !values.provisional ? { provisional: false } : {}),
+        });
         toast.success(t("common.saved"));
         onDone(customer);
       }}

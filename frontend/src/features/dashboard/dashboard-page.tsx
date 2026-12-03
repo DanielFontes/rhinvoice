@@ -3,6 +3,9 @@ import { Link } from "@tanstack/react-router";
 import {
   AlarmClockIcon,
   BellRingIcon,
+  BriefcaseBusinessIcon,
+  CalculatorIcon,
+  ChartColumnIcon,
   FileTextIcon,
   PlusIcon,
   ReceiptIcon,
@@ -19,6 +22,8 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { useDocumentTitle } from "@/components/use-document-title";
 import { dashboardQuery, type Dashboard } from "@/features/dashboard/api";
 import { ExpectedPaymentsChart, Sparkline, YearRevenueChart } from "@/features/dashboard/charts";
@@ -31,6 +36,7 @@ import {
   yearComparison,
   type AgeKey,
 } from "@/features/dashboard/dashboard-model";
+import { SupplierTotals } from "@/features/suppliers/supplier-totals";
 import { FormAlert } from "@/features/shared/form-alert";
 import { useErrorMessage } from "@/features/shared/use-error-message";
 import { cn } from "@/lib/cn";
@@ -81,7 +87,7 @@ export function DashboardPage({ userName, aside, top }: DashboardPageProps) {
       {data === undefined ? (
         query.isPending ? (
           <div
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             aria-busy="true"
             aria-label={t("app.loading")}
           >
@@ -89,9 +95,13 @@ export function DashboardPage({ userName, aside, top }: DashboardPageProps) {
             <Skeleton className="h-32" />
             <Skeleton className="h-32" />
             <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
           </div>
         ) : null
-      ) : data.figures.length === 0 && data.recent.length === 0 ? (
+      ) : data.figures.length === 0 &&
+        data.recent.length === 0 &&
+        !data.open_supplier_costs?.length ? (
         <div className="flex flex-col gap-6">
           <EmptyState
             icon={ReceiptIcon}
@@ -104,6 +114,7 @@ export function DashboardPage({ userName, aside, top }: DashboardPageProps) {
       ) : (
         <Cockpit data={data} aside={aside} />
       )}
+      <SupplierTotals />
     </>
   );
 }
@@ -111,7 +122,7 @@ export function DashboardPage({ userName, aside, top }: DashboardPageProps) {
 function Cockpit({ data, aside }: { readonly data: Dashboard; readonly aside: ReactNode }) {
   const { t } = useI18n();
   const currencies = dashboardCurrencies(data);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Dashboard["currency"]>(null);
   const currency =
     chosen !== null && currencies.includes(chosen) ? chosen : (currencies[0] ?? "CHF");
   // The installation's day: the browser may be in another time zone.
@@ -182,12 +193,12 @@ function Tile({
   readonly label: string;
   readonly value: string;
   readonly valueTone?: "bad" | undefined;
-  readonly chip: ReactNode;
+  readonly chip?: ReactNode;
   readonly hint: string;
   readonly graphic: ReactNode;
   /** A trend line below the value, across the tile. */
   readonly trend?: ReactNode;
-  readonly link: ReactNode;
+  readonly link?: ReactNode;
 }) {
   return (
     <Card className="relative gap-3">
@@ -241,12 +252,13 @@ function KeyFigures({
   today,
 }: {
   readonly data: Dashboard;
-  readonly currency: string;
+  readonly currency: NonNullable<Dashboard["currency"]>;
   readonly today: string;
 }) {
   const { t, locale } = useI18n();
   const money = (amount: string) => formatMoney(amount, currency, locale);
   const figure = data.figures.find((item) => item.currency === currency);
+  const unpaidCosts = data.open_supplier_costs?.find((item) => item.currency === currency);
   const quotes = data.quotes.find((item) => item.currency === currency);
   const revenue = data.year_to_date.find((item) => item.currency === currency);
   const change = revenue === undefined ? null : yearChange(revenue.current, revenue.previous);
@@ -258,7 +270,7 @@ function KeyFigures({
   return (
     <section
       aria-label={t("dashboard.figuresIn", { currency })}
-      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
       <Tile
         label={t("dashboard.revenueYear", { year })}
@@ -287,92 +299,129 @@ function KeyFigures({
         }
       />
       <Tile
-        label={t("dashboard.open")}
-        value={money(figure?.open ?? "0.00")}
-        chip={
-          <Chip tone="neutral">{t("dashboard.openCount", { count: figure?.open_count ?? 0 })}</Chip>
-        }
-        hint={days === null ? "" : t("dashboard.daysToPay", { count: days })}
-        graphic={<TileIcon icon={WalletIcon} tone="neutral" />}
-        link={
-          <Link className={TILE_LINK} to="/invoices" search={{ view: "open" }}>
-            {t("dashboard.showOpen")}
-          </Link>
-        }
+        label={t("dashboard.supplierCosts", { year })}
+        value={money(revenue?.supplier_costs ?? "0.00")}
+        graphic={<TileIcon icon={BriefcaseBusinessIcon} tone="neutral" />}
+        hint={t("dashboard.estimatedCosts", {
+          amount: money(revenue?.estimated_supplier_costs ?? "0.00"),
+        })}
       />
       <Tile
-        label={t("dashboard.overdue")}
-        value={money(figure?.overdue ?? "0.00")}
-        valueTone={(figure?.overdue_count ?? 0) > 0 ? "bad" : undefined}
-        chip={
-          <Chip tone={(figure?.overdue_count ?? 0) > 0 ? "bad" : "good"}>
-            {t("dashboard.overdueCount", { count: figure?.overdue_count ?? 0 })}
-          </Chip>
-        }
-        hint={
-          oldestDue === null
-            ? ""
-            : t("dashboard.oldestOverdue", { count: daysBetween(oldestDue, today) })
-        }
-        graphic={
-          <TileIcon
-            icon={AlarmClockIcon}
-            tone={(figure?.overdue_count ?? 0) > 0 ? "bad" : "neutral"}
-          />
-        }
-        link={
-          <Link className={TILE_LINK} to="/dunning">
-            {t("dashboard.showDunning")}
-          </Link>
-        }
+        label={t("dashboard.afterSupplierCosts", { year })}
+        value={money(revenue?.after_supplier_costs ?? "0.00")}
+        graphic={<TileIcon icon={CalculatorIcon} tone="neutral" />}
+        hint={t("dashboard.costsPeriod")}
       />
-      <Tile
-        label={t("dashboard.openQuotes")}
-        value={money(quotes?.open ?? "0.00")}
-        chip={
-          <Chip tone="neutral">
-            {t("dashboard.quoteCount", { count: quotes?.open_count ?? 0 })}
-          </Chip>
-        }
-        hint={
-          rate === null
-            ? t("dashboard.noDecisions")
-            : t("dashboard.acceptance", {
-                rate: formatPercent(String(Math.round(rate * 100)), locale),
-              })
-        }
-        graphic={<TileIcon icon={FileTextIcon} tone="neutral" />}
-        link={
-          <Link className={TILE_LINK} to="/quotes" search={{ view: "sent" }}>
-            {t("dashboard.showQuotes")}
-          </Link>
-        }
-      />
+      {figure && Number(figure.open) > 0 ? (
+        <Tile
+          label={t("dashboard.open")}
+          value={money(figure.open)}
+          chip={
+            <Chip tone="neutral">{t("dashboard.openCount", { count: figure.open_count })}</Chip>
+          }
+          hint={days === null ? "" : t("dashboard.daysToPay", { count: days })}
+          graphic={<TileIcon icon={WalletIcon} tone="neutral" />}
+          link={
+            <Link className={TILE_LINK} to="/invoices" search={{ view: "open" }}>
+              {t("dashboard.showOpen")}
+            </Link>
+          }
+        />
+      ) : null}
+      {unpaidCosts && Number(unpaidCosts.total) > 0 ? (
+        <Tile
+          label={t("documents.view.supplier_unpaid")}
+          value={money(unpaidCosts.total)}
+          chip={
+            <Chip tone="neutral">
+              {t("dashboard.unpaidSupplierCount", { count: unpaidCosts.count })}
+            </Chip>
+          }
+          hint={
+            Number(unpaidCosts.estimated) > 0
+              ? t("dashboard.estimatedCosts", { amount: money(unpaidCosts.estimated) })
+              : ""
+          }
+          graphic={<TileIcon icon={BriefcaseBusinessIcon} tone="neutral" />}
+          link={
+            <Link
+              className={TILE_LINK}
+              to="/invoices"
+              search={{ view: "supplier_unpaid", supplierCurrency: currency }}
+            >
+              {t("dashboard.showUnpaidSupplierCosts")}
+            </Link>
+          }
+        />
+      ) : null}
+      {figure && Number(figure.overdue) > 0 ? (
+        <Tile
+          label={t("dashboard.overdue")}
+          value={money(figure.overdue)}
+          valueTone="bad"
+          chip={
+            <Chip tone="bad">{t("dashboard.overdueCount", { count: figure.overdue_count })}</Chip>
+          }
+          hint={
+            oldestDue === null
+              ? ""
+              : t("dashboard.oldestOverdue", { count: daysBetween(oldestDue, today) })
+          }
+          graphic={<TileIcon icon={AlarmClockIcon} tone="bad" />}
+          link={
+            <Link className={TILE_LINK} to="/dunning">
+              {t("dashboard.showDunning")}
+            </Link>
+          }
+        />
+      ) : null}
+      {quotes && Number(quotes.open) > 0 ? (
+        <Tile
+          label={t("dashboard.openQuotes")}
+          value={money(quotes.open)}
+          chip={
+            <Chip tone="neutral">{t("dashboard.quoteCount", { count: quotes.open_count })}</Chip>
+          }
+          hint={
+            rate === null
+              ? t("dashboard.noDecisions")
+              : t("dashboard.acceptance", {
+                  rate: formatPercent(String(Math.round(rate * 100)), locale),
+                })
+          }
+          graphic={<TileIcon icon={FileTextIcon} tone="neutral" />}
+          link={
+            <Link className={TILE_LINK} to="/quotes" search={{ view: "sent" }}>
+              {t("dashboard.showQuotes")}
+            </Link>
+          }
+        />
+      ) : null}
     </section>
   );
 }
 
 /** Switch a chart for the table of its numbers. */
 function TableToggle({
-  pressed,
+  asTable,
   onChange,
 }: {
-  readonly pressed: boolean;
-  readonly onChange: (pressed: boolean) => void;
+  readonly asTable: boolean;
+  readonly onChange: (asTable: boolean) => void;
 }) {
   const { t } = useI18n();
+  const Icon = asTable ? ChartColumnIcon : TableIcon;
   return (
     <Button
       variant="ghost"
       size="sm"
       className="max-sm:min-h-11"
-      aria-pressed={pressed}
       onClick={() => {
-        onChange(!pressed);
+        onChange(!asTable);
       }}
     >
-      <TableIcon aria-hidden="true" />
-      {t("dashboard.asTable")}
+      <Icon aria-hidden="true" />
+      {t(asTable ? "dashboard.asChart" : "dashboard.asTable")}
     </Button>
   );
 }
@@ -388,18 +437,44 @@ function RevenueCard({
 }) {
   const { t } = useI18n();
   const [asTable, setAsTable] = useState(false);
-  const comparison = yearComparison(data.revenue, currency, today);
+  const [deductCosts, setDeductCosts] = useState(false);
+  // A running desktop preview can serve new assets before its backend restarts.
+  const hasCostFigures = data.revenue.every((row) => typeof row.after_supplier_costs === "string");
+  const showAfterCosts = hasCostFigures && deductCosts;
+  const comparison = yearComparison(
+    data.revenue,
+    currency,
+    today,
+    showAfterCosts ? "after_supplier_costs" : "net",
+  );
+  const hint = t(showAfterCosts ? "dashboard.revenueAfterCostsHint" : "dashboard.revenueHint", {
+    currency,
+  });
   const year = Number(today.slice(0, 4));
   return (
     <Card aria-labelledby="revenue-title">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <CardHeader>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <CardTitle id="revenue-title">{t("dashboard.revenue")}</CardTitle>
-          <CardDescription>{t("dashboard.revenueHint", { currency })}</CardDescription>
-        </CardHeader>
-        <TableToggle pressed={asTable} onChange={setAsTable} />
-      </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            {hasCostFigures && (
+              <div className="flex min-h-9 items-center gap-2">
+                <Switch
+                  id="revenue-deduct-costs"
+                  checked={deductCosts}
+                  onCheckedChange={setDeductCosts}
+                />
+                <Label htmlFor="revenue-deduct-costs">{t("dashboard.deductCosts")}</Label>
+              </div>
+            )}
+            <TableToggle asTable={asTable} onChange={setAsTable} />
+          </div>
+        </div>
+        <CardDescription>{hint}</CardDescription>
+      </CardHeader>
       <YearRevenueChart
+        key={showAfterCosts ? "after-costs" : "revenue"}
+        caption={hint}
         currency={currency}
         months={comparison.months}
         current={comparison.current}
@@ -578,7 +653,7 @@ function ExpectedCard({ data, currency }: { readonly data: Dashboard; readonly c
           <CardTitle id="expected-title">{t("dashboard.expected")}</CardTitle>
           <CardDescription>{t("dashboard.expectedHint")}</CardDescription>
         </CardHeader>
-        {weeks.length === 0 ? null : <TableToggle pressed={asTable} onChange={setAsTable} />}
+        {weeks.length === 0 ? null : <TableToggle asTable={asTable} onChange={setAsTable} />}
       </div>
       {weeks.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("dashboard.nothingOpen")}</p>

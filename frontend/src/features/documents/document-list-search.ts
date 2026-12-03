@@ -9,7 +9,16 @@ export type ListKind = "invoice" | "quote";
 
 /** Saved views of the lists (principles.md 4.3), stored in the URL as "view". */
 export const VIEWS = {
-  invoice: ["all", "draft", "open", "overdue", "paid", "written_off", "cancelled"],
+  invoice: [
+    "all",
+    "draft",
+    "open",
+    "overdue",
+    "paid",
+    "written_off",
+    "cancelled",
+    "supplier_unpaid",
+  ],
   quote: ["all", "draft", "sent", "accepted", "declined", "expired"],
 } as const;
 
@@ -31,6 +40,7 @@ export interface DocumentListSearch {
   readonly view: DocumentView;
   /** Calendar year of the document date, or "all". */
   readonly year: number | "all";
+  readonly supplierCurrency: "CHF" | "EUR" | "all";
   /** Id of the customer to show, or "" for all customers. */
   readonly customer: string;
   readonly sort: DocumentSort;
@@ -42,6 +52,7 @@ export const DOCUMENT_LIST_DEFAULTS = {
   q: "",
   view: "all",
   year: "all",
+  supplierCurrency: "all",
   customer: "",
   sort: "created_at",
   dir: "desc",
@@ -66,6 +77,11 @@ export function parseDocumentListSearch(
   return {
     q: typeof raw["q"] === "string" ? raw["q"].slice(0, 100) : "",
     view: view as DocumentView,
+    supplierCurrency:
+      view === "supplier_unpaid" &&
+      (raw["supplierCurrency"] === "CHF" || raw["supplierCurrency"] === "EUR")
+        ? raw["supplierCurrency"]
+        : "all",
     year: Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR ? year : "all",
     customer: typeof customer === "string" && UUID.test(customer) ? customer.toLowerCase() : "",
     sort,
@@ -78,7 +94,11 @@ export function parseDocumentListSearch(
 export function viewFilter(
   kind: ListKind,
   view: DocumentView,
-): { readonly types: DocumentType[]; readonly statuses: DisplayStatus[] } {
+): {
+  readonly types: DocumentType[];
+  readonly statuses: DisplayStatus[];
+  readonly supplierUnpaid?: boolean;
+} {
   if (kind === "quote") {
     return { types: ["quote"], statuses: view === "all" ? [] : [view as DisplayStatus] };
   }
@@ -86,6 +106,7 @@ export function viewFilter(
     // Cancellation invoices belong to the invoices they cancel.
     return { types: ["invoice", "cancellation"], statuses: [] };
   }
+  if (view === "supplier_unpaid") return { types: ["invoice"], statuses: [], supplierUnpaid: true };
   if (view === "open") {
     return { types: ["invoice"], statuses: ["issued", "partially_paid", "overdue"] };
   }
@@ -115,8 +136,10 @@ export function viewCount(
   kind: ListKind,
   view: DocumentView,
   counts: readonly { readonly status: DisplayStatus; readonly count: number }[],
+  supplierUnpaidCount?: number,
 ): number | undefined {
   if (view === "all") return undefined;
+  if (view === "supplier_unpaid") return supplierUnpaidCount;
   const statuses = viewFilter(kind, view).statuses;
   return counts
     .filter((entry) => statuses.includes(entry.status))

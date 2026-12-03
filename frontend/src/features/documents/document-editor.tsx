@@ -104,6 +104,9 @@ import { xrechnungOnly } from "@/lib/xrechnung";
 import { termsFor } from "@/features/shared/country-profile-model";
 import { useUnsavedChanges } from "@/features/shared/use-unsaved-changes";
 
+import { EstimateFields } from "@/features/documents/supplier-cost";
+import { costForm, costInput, type CostRequest } from "@/features/documents/supplier-cost-model";
+
 export type EditableType = "invoice" | "quote";
 
 const AUTOSAVE_DELAY_MS = 400;
@@ -148,7 +151,7 @@ interface DocumentEditorProps<Saved> {
   readonly isNew: boolean;
   /** Save valid changes automatically shortly after typing (existing drafts). */
   readonly autosave?: boolean;
-  readonly onSave: (draft: DraftRequest) => Promise<Saved>;
+  readonly onSave: (draft: DraftRequest, cost?: CostRequest) => Promise<Saved>;
   /**
    * Runs after a successful save, once the form is clean again (so navigating
    * away is not blocked); ``issue`` is true when the user chose to issue.
@@ -208,7 +211,14 @@ export function DocumentEditor<Saved = DocumentDetail>({
   const attachments = useDocumentAttachments(documentId ?? null);
   const attachmentCount = pending?.files.length ?? attachments?.length ?? 0;
   // Files waiting for the first save are unsaved changes like the form's.
-  const changed = isDirty || (pending?.files.length ?? 0) > 0;
+  const [estimate, setEstimate] = useState(() => costForm(null, locale));
+  const [estimateError, setEstimateError] = useState<string | null>(null);
+  const hasEstimate =
+    isNew &&
+    type === "invoice" &&
+    plan === undefined &&
+    (estimate.supplier !== "" || estimate.expected !== "");
+  const changed = hasEstimate || isDirty || (pending?.files.length ?? 0) > 0;
 
   // Live totals and page: the last valid state of the form, from the server.
   // Debounced as a string: equal content must not count as a change.
@@ -250,7 +260,10 @@ export function DocumentEditor<Saved = DocumentDetail>({
   const sheets = useEditorSheets();
   const [sheetOpen, setSheetOpen] = useState(false);
   const offerSheets = sheets !== null && plan === undefined;
-  const anyCustomer = useQuery({ ...customerOptionsQuery(""), enabled: isNew && offerSheets });
+  const anyCustomer = useQuery({
+    ...customerOptionsQuery("", type === "quote"),
+    enabled: isNew && offerSheets,
+  });
   const noCustomers =
     isNew && offerSheets && values.customer_id === "" && anyCustomer.data?.items.length === 0;
   const blockers =
@@ -275,7 +288,10 @@ export function DocumentEditor<Saved = DocumentDetail>({
   // saving (e.g. to the new draft's page) must not see the old "dirty" state.
   const justSaved = useRef(false);
   const unsaved = () =>
-    (form.formState.isDirty || plan?.dirty === true || (pending?.files.length ?? 0) > 0) &&
+    (form.formState.isDirty ||
+      hasEstimate ||
+      plan?.dirty === true ||
+      (pending?.files.length ?? 0) > 0) &&
     !justSaved.current;
   useBlocker({
     shouldBlockFn: () => unsaved() && !window.confirm(t("documents.leaveConfirm")),
@@ -308,7 +324,13 @@ export function DocumentEditor<Saved = DocumentDetail>({
       if (!planValid) return;
       try {
         await autosaving.current?.catch(() => undefined);
-        const saved = await onSave(formToDraft(submitted, locale));
+        const estimateInput = hasEstimate ? costInput(estimate, submitted.currency, locale) : null;
+        if (estimateInput?.error) {
+          setEstimateError(t(estimateInput.error));
+          return;
+        }
+        setEstimateError(null);
+        const saved = await onSave(formToDraft(submitted, locale), estimateInput?.body);
         form.reset(submitted);
         justSaved.current = true;
         try {
@@ -386,7 +408,7 @@ export function DocumentEditor<Saved = DocumentDetail>({
 
   const createCustomer = async (name: string) => {
     if (sheets === null) return;
-    const customer = await withSheet(() => sheets.createCustomer(name));
+    const customer = await withSheet(() => sheets.createCustomer(name, type === "quote"));
     if (customer === null) return;
     client.setQueryData(customerOptionQuery(customer.id).queryKey, customer);
     void client.invalidateQueries({ queryKey: ["customers", "options"] });
@@ -576,6 +598,7 @@ export function DocumentEditor<Saved = DocumentDetail>({
                       <CustomerPicker
                         id={fieldId("customer_id")}
                         value={field.value}
+                        includeArchived={type === "quote"}
                         onCreate={
                           offerSheets
                             ? (name) => {
@@ -770,6 +793,23 @@ export function DocumentEditor<Saved = DocumentDetail>({
               >
                 <DocumentTextFields type={type} notice={preview.data?.notice} />
               </Fold>
+              {isNew && type === "invoice" && plan === undefined ? (
+                <Fold
+                  icon={<PaperclipIcon aria-hidden="true" />}
+                  title={t("cost.title")}
+                  hint={t("cost.private")}
+                  forceOpen={estimateError !== null}
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <EstimateFields
+                      value={estimate}
+                      change={setEstimate}
+                      currency={values.currency}
+                    />
+                  </div>
+                  <FormAlert message={estimateError} />
+                </Fold>
+              ) : null}
               {documentId === undefined && pending === undefined ? null : (
                 <Fold
                   icon={<PaperclipIcon aria-hidden="true" />}

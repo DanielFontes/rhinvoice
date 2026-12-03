@@ -12,6 +12,7 @@ type Open =
       readonly kind: "customer";
       readonly id: string | null;
       readonly name: string;
+      readonly fromQuote?: boolean;
       readonly done: (customer: Customer | null) => void;
     }
   | { readonly kind: "bank"; readonly currency: "CHF" | "EUR"; readonly done: () => void }
@@ -23,9 +24,9 @@ export function EditorSheetsProvider({ children }: { readonly children: ReactNod
   const company = useQuery(companyQuery).data;
   const sheets = useMemo<EditorSheets>(
     () => ({
-      createCustomer: (name) =>
+      createCustomer: (name, fromQuote) =>
         new Promise((resolve) => {
-          setOpen({ kind: "customer", id: null, name, done: resolve });
+          setOpen({ kind: "customer", id: null, name, fromQuote, done: resolve });
         }),
       editCustomer: (id) =>
         new Promise((resolve) => {
@@ -60,6 +61,7 @@ export function EditorSheetsProvider({ children }: { readonly children: ReactNod
         <CustomerSheet
           customerId={open.id}
           name={open.name}
+          allowProvisional={open.fromQuote === true}
           defaultCountry={company?.country ?? "CH"}
           onDone={(customer) => {
             close();

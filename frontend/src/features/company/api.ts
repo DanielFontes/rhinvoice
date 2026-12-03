@@ -29,6 +29,9 @@ export function useSaveCompany() {
     mutationFn: (body: CompanyRequest) => unwrap(api.PUT("/api/company", { body })),
     onSuccess: (company) => {
       client.setQueryData(companyKeys.company, company);
+      void client.invalidateQueries({ queryKey: [...PRINT_LAYOUTS_KEY, "preview"] });
+      void client.invalidateQueries({ queryKey: ["documents", "render"] });
+      void client.invalidateQueries({ queryKey: ["documents", "html"] });
     },
   });
 }

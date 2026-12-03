@@ -3,6 +3,51 @@
  * de-AT uses this catalog unchanged. Tax terms come from the country profile.
  */
 export const de = {
+  "nav.suppliers": "Subdienstleister",
+  "suppliers.invoices": "Verknüpfte Rechnungen",
+  "suppliers.estimatedAmount": "geplant: {amount}",
+  "suppliers.billedAmount": "berechnet: {amount}",
+  "suppliers.noInvoices": "Diesem Subdienstleister ist noch keine Rechnung zugeordnet.",
+  "suppliers.new": "Neuer Subdienstleister",
+  "suppliers.edit": "Subdienstleister bearbeiten",
+  "suppliers.search": "Subdienstleister suchen",
+  "suppliers.none": "Kein Subdienstleister gefunden.",
+  "suppliers.createNamed": "«{name}» als neuen Subdienstleister anlegen",
+  "suppliers.costs": "Kosten je Subdienstleister",
+  "suppliers.period":
+    "Alle Aufträge einschließlich Entwürfen, je Währung und netto. Unter „Noch erwartet“ stehen Kosten, für die der tatsächliche Betrag noch fehlt.",
+  "suppliers.jobs": "Aufträge",
+  "suppliers.billed": "Tatsächlich berechnet",
+  "suppliers.pending": "Noch erwartet",
+  "error.supplier_archived": "Dieser Subdienstleister ist archiviert.",
+  "error.supplier_name_taken":
+    "Dieser Name ist bereits vergeben. Prüfen Sie auch die archivierten Subdienstleister.",
+
+  "cost.markPaid": "Fremdleistung bezahlt",
+  "cost.title": "Interne Fremdleistung",
+  "cost.private": "Nur intern sichtbar. Der Beleg bleibt beim Auftrag.",
+  "cost.supplier": "Subdienstleister",
+  "cost.expected": "Erwartete Kosten netto ({currency})",
+  "cost.actual": "Tatsächliche Kosten netto ({currency})",
+  "cost.reference": "Nr. der Eingangsrechnung",
+  "cost.awaiting": "Eingangsrechnung ausstehend",
+  "cost.reconciled": "Abgeglichen",
+  "cost.unchecked": "Abgleich offen",
+  "cost.paid": "Bezahlt",
+  "cost.unpaid": "Zahlung offen",
+  "cost.estimateLine": "Fremdleistung geplant: {amount}",
+  "cost.actualLine": "Fremdleistung berechnet: {amount}",
+  "cost.variance": "Abweichung vom Plan: {amount}",
+  "cost.receipt": "Internen Beleg hinzufügen (PDF oder XML)",
+  "cost.replaceReceipt": "Internen Beleg ersetzen (PDF oder XML)",
+  "cost.deleteConfirm": "Fremdleistung einschließlich des internen Belegs löschen?",
+  "cost.add": "Fremdleistung erfassen",
+  "cost.needSupplier": "Bitte geben Sie den Subdienstleister an.",
+  "cost.needAmount":
+    "Bitte geben Sie die Kosten als nichtnegativen Betrag mit höchstens zwei Nachkommastellen ein.",
+  "cost.needInvoice":
+    "Für diesen Status sind Rechnungsnummer und tatsächlicher Betrag erforderlich.",
+
   "app.name": "Rhinvoice",
   "app.skipToContent": "Zum Inhalt springen",
   "app.loading": "Wird geladen …",
@@ -201,6 +246,13 @@ export const de = {
     "Die Angaben zu neuen Versionen konnten nicht abgerufen werden. Ist der Computer mit dem Internet verbunden?",
   "error.update_check_off": "Die Suche nach Updates ist in dieser Installation ausgeschaltet.",
   "error.no_update": "Es gibt hier kein Update zu installieren.",
+  "error.delete_not_last":
+    "Es gibt einen neueren Beleg oder der Nummernkreis wurde geändert. Löschen und Zurücksetzen ist deshalb gesperrt.",
+  "error.delete_busy": "Belege werden gerade geändert. Bitte erneut versuchen.",
+  "error.delete_imported": "Übernommene Rechnungen können ihren Nummernkreis nicht zurücksetzen.",
+  "error.delete_sequence_changed": "Dieser Nummernkreis kann nicht zurückgesetzt werden.",
+  "error.delete_not_numbered":
+    "Nur ausgestellte Rechnungen und fertiggestellte Angebote können so gelöscht werden.",
   "error.generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
   "error.network": "Keine Verbindung zum Server. Bitte prüfen Sie Ihre Verbindung.",
   "error.authentication_failed": "E-Mail-Adresse oder Passwort ist falsch.",
@@ -447,6 +499,10 @@ export const de = {
   "customers.sheetHint":
     "Die Rechnung bleibt dahinter offen. Nach dem Speichern geht es dort weiter.",
   "customers.createAndChoose": "Anlegen und wählen",
+  "customers.provisional": "Vorläufig",
+  "customers.showProvisional": "Vorläufige anzeigen",
+  "customers.provisionalNotice":
+    "Für einen dauerhaften Eintrag „Vorläufig“ abwählen und speichern.",
   "customers.archivedToast": "«{name}» archiviert.",
   "customers.restoredToast": "«{name}» wiederhergestellt.",
   "customers.archivedNotice":
@@ -701,8 +757,7 @@ export const de = {
   "company.defaultLanguage": "Dokumentsprache",
   "company.paymentTerms": "Zahlungsfrist in Tagen",
   "company.accentHue": "Akzentfarbe",
-  "company.accentHueHint":
-    "Farbton der Oberfläche (0–359). Alle Farbtöne sind auf Lesbarkeit geprüft.",
+  "company.accentHueHint": "Farbton für die Oberfläche und die Druckvorlage „Modern“ (0–359).",
   "company.saved": "Firmendaten gespeichert.",
   "company.logo": "Logo",
   "company.logoHint": "PNG, JPEG oder WebP, höchstens 1 MB. Erscheint oben auf Dokumenten.",
@@ -783,8 +838,13 @@ export const de = {
   "shortcuts.moveLineDown": "Position nach unten (im Editor)",
   "shortcuts.goQuotes": "Gehe zu Angeboten",
 
+  "dashboard.asChart": "Als Chart",
   "dashboard.asTable": "Als Tabelle",
   "dashboard.currency": "Währung",
+  "dashboard.supplierCosts": "Fremdleistungen {year}",
+  "dashboard.estimatedCosts": "Davon noch geschätzt: {amount}",
+  "dashboard.afterSupplierCosts": "Umsatz abzgl. Fremdleistungen {year}",
+  "dashboard.costsPeriod": "Netto, vom Jahresbeginn bis heute.",
   "dashboard.revenueYear": "Umsatz {year}",
   "dashboard.vsLastYear": "zum Vorjahreszeitraum",
   "dashboard.noComparison": "kein Vorjahr",
@@ -831,6 +891,11 @@ export const de = {
   "dashboard.amount": "Betrag",
   "dashboard.figuresIn": "Kennzahlen in {currency}",
   "dashboard.open": "Offen",
+  "dashboard.showUnpaidSupplierCosts": "Offene Fremdleistungen ansehen",
+  "dashboard.unpaidSupplierCount": {
+    one: "1 offene Fremdleistung",
+    other: "{count} offene Fremdleistungen",
+  },
   "dashboard.openCount": {
     zero: "Keine offenen Rechnungen",
     one: "1 offene Rechnung",
@@ -845,6 +910,9 @@ export const de = {
   "dashboard.paid": "Bezahlt",
   "dashboard.paidHint": "Summe aller Zahlungseingänge",
   "dashboard.revenue": "Umsatz pro Monat",
+  "dashboard.deductCosts": "Fremdleistungen abziehen",
+  "dashboard.revenueAfterCostsHint":
+    "Nettoumsatz in {currency}, abzüglich Stornos und Fremdleistungen.",
   "dashboard.revenueHint": "Nettoumsatz in {currency}, abzüglich Stornos.",
   "dashboard.revenueIn": "Umsatz in {currency}",
   "dashboard.noRevenue": "In den letzten 12 Monaten wurden keine Rechnungen ausgestellt.",
@@ -876,6 +944,16 @@ export const de = {
 
   "event.emailed": "Per E-Mail versendet",
   "event.reminder_emailed": "Mahnung per E-Mail versendet",
+  "event.supplier_estimated": "Fremdleistung geschätzt",
+  "event.supplier_invoice_recorded": "Eingangsrechnung erfasst",
+  "event.supplier_invoice_changed": "Eingangsrechnung geändert",
+  "event.supplier_reconciled": "Eingangsrechnung abgeglichen",
+  "event.supplier_unreconciled": "Abgleich der Eingangsrechnung aufgehoben",
+  "event.supplier_paid": "Eingangsrechnung als bezahlt markiert",
+  "event.supplier_unpaid": "Eingangsrechnung als offen markiert",
+  "event.supplier_cost_removed": "Fremdleistung entfernt",
+  "event.supplier_receipt_added": "Interner Eingangsbeleg hinzugefügt",
+  "event.supplier_receipt_replaced": "Interner Eingangsbeleg ersetzt",
   "event.created": "Erstellt",
   "event.created_from": "Erstellt aus",
   "event.issued": "Ausgestellt",
@@ -911,6 +989,8 @@ export const de = {
   "documents.views": "Ansicht",
   "documents.view.all": "Alle",
   "documents.view.draft": "Entwürfe",
+  "documents.view.supplier_unpaid": "Offene Fremdleistungen",
+  "documents.allCurrencies": "Alle Währungen",
   "documents.view.open": "Offen",
   "documents.view.overdue": "Überfällig",
   "documents.view.paid": "Bezahlt",
@@ -1032,7 +1112,7 @@ export const de = {
   "documents.allCustomers": "Alle Kunden",
   "documents.removeCustomerFilter": "Kundenfilter entfernen",
   "documents.selectDocument": "{number} auswählen",
-  "documents.selectAllPayable": "Alle offenen Rechnungen dieser Seite auswählen",
+  "documents.selectAllPayable": "Alle auswählbaren Rechnungen dieser Seite auswählen",
   "documents.markPaidShort": "Bezahlt",
   "documents.markPaidRow": "{number} als bezahlt markieren (heute, voller Betrag)",
   "documents.selection": "Auswahl",
@@ -1230,6 +1310,13 @@ export const de = {
   "documents.cancelDescription":
     "Es wird eine Stornorechnung mit eigener Nummer ausgestellt, die diese Rechnung aufhebt. Das lässt sich nicht rückgängig machen.",
   "documents.cancelledToast": "Rechnung storniert, Stornorechnung ausgestellt.",
+  "documents.deleteIssued": "{type} endgültig löschen",
+  "documents.deleteIssuedTitle": "Dokument endgültig löschen?",
+  "documents.deleteIssuedDescription":
+    "Wollen Sie das Dokument {number} vom {date} wirklich löschen? Dies kann nicht rückgängig gemacht werden. Die Nummer wird wieder freigegeben. PDF, Anhänge, Zahlungen und Fremdleistungsdaten werden ebenfalls gelöscht. Bestätigen Sie dies nur, wenn der Beleg und ein etwaiges Storno weder weitergegeben noch gebucht wurden.",
+  "documents.deleteIssuedCancellation":
+    "Die zugehörige Stornorechnung wird ebenfalls endgültig gelöscht. Auch ihre Nummer wird wieder freigegeben.",
+  "documents.deletedIssuedToast": "Dokument gelöscht. Nummer wieder freigegeben.",
   "documents.deleteDraft": "Entwurf löschen",
   "documents.deleteTitle": "Entwurf löschen?",
   "documents.deleteDescription":
@@ -1499,6 +1586,8 @@ export const de = {
   "import.problemValue": "{field} «{value}»: {reason}",
   "import.problem.required": "fehlt",
   "import.problem.invalid": "ungültig",
+  "import.problem.invalid_text_characters": "enthält Zeilenumbrüche oder Steuerzeichen",
+  "import.problem.text_too_long": "zu lang",
   "import.problem.invalid_amount": "kein Betrag",
   "import.problem.invalid_number": "keine ganze Zahl",
   "import.problem.invalid_date": "kein Datum",

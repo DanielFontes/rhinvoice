@@ -17,23 +17,32 @@ const countryCode = z.custom<CountryCode>(
 
 export function customerSchema(t: T, locale: Locale) {
   const f = fields(t, locale);
+  const maxLength = 254;
+  const longText = z
+    .string()
+    .trim()
+    .refine(
+      (value) => [...value].length <= maxLength,
+      t("validation.maxLength", { max: maxLength }),
+    );
   const address = {
-    street: f.optionalText(70),
+    street: longText,
     house_number: f.optionalText(16),
-    supplement: f.optionalText(70),
+    supplement: longText,
     postal_code: f.optionalText(16),
-    city: f.optionalText(35),
+    city: longText,
     country: countryCode,
   };
   return z
     .object({
       kind: z.enum(["company", "person"]),
+      provisional: z.boolean(),
       number: f.optionalText(20),
-      company_name: f.optionalText(70),
+      company_name: longText,
       salutation: f.optionalText(50),
-      first_name: f.optionalText(50),
-      last_name: f.optionalText(50),
-      contact_person: f.optionalText(70),
+      first_name: longText,
+      last_name: longText,
+      contact_person: longText,
       ...address,
       has_delivery: z.boolean(),
       delivery_street: address.street,
@@ -102,6 +111,7 @@ export const CUSTOMER_FIELD_ORDER: readonly (keyof CustomerFormValues)[] = [
 export function emptyCustomer(country: CountryCode): CustomerFormValues {
   return {
     kind: "company",
+    provisional: false,
     number: "",
     company_name: "",
     salutation: "",
@@ -140,6 +150,7 @@ export function customerToForm(customer: Customer, locale: Locale): CustomerForm
   const delivery = customer.delivery_address;
   return {
     kind: customer.kind,
+    provisional: customer.provisional ?? false,
     number: customer.number,
     company_name: customer.company_name,
     salutation: customer.salutation,

@@ -52,6 +52,7 @@ class Company:
     """Month (1-12) in which the fiscal year begins; numbers reset by it (ADR 0047)."""
 
     def __post_init__(self) -> None:
+        self.address.validate_creditor_lengths()
         object.__setattr__(
             self, "name", clean_text(self.name, "name", max_length=MAX_NAME, required=True)
         )

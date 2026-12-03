@@ -9,12 +9,14 @@ type AgingRow = Dashboard["aging"][number];
  * them), then any that only appear in revenue, quotes or open invoices.
  */
 /** The company's currency first, then those with figures, then the others once. */
-export function dashboardCurrencies(data: Dashboard): string[] {
-  const seen = new Set<string>([
+export function dashboardCurrencies(data: Dashboard): NonNullable<Dashboard["currency"]>[] {
+  const seen = new Set<NonNullable<Dashboard["currency"]>>([
     ...(data.currency === null ? [] : [data.currency]),
     ...data.figures.map((figure) => figure.currency),
   ]);
   const others = [
+    ...(data.open_supplier_costs ?? []).map((item) => item.currency),
+    ...data.year_to_date.map((item) => item.currency),
     ...data.revenue.map((item) => item.currency),
     ...data.quotes.map((item) => item.currency),
     ...data.aging.map((item) => item.currency),
@@ -24,9 +26,16 @@ export function dashboardCurrencies(data: Dashboard): string[] {
   return [...seen, ...new Set(others)];
 }
 
-function revenueOf(revenue: Revenue, currency: string, month: string): number {
+type RevenueMetric = "net" | "after_supplier_costs";
+
+function revenueOf(
+  revenue: Revenue,
+  currency: string,
+  month: string,
+  metric: RevenueMetric,
+): number {
   const item = revenue.find((entry) => entry.currency === currency && entry.month === month);
-  return item === undefined ? 0 : Number(item.net);
+  return item === undefined ? 0 : Number(item[metric]);
 }
 
 export interface YearComparison {
@@ -39,7 +48,12 @@ export interface YearComparison {
 }
 
 /** This year's revenue month by month against the same months of last year (for drawing). */
-export function yearComparison(revenue: Revenue, currency: string, today: string): YearComparison {
+export function yearComparison(
+  revenue: Revenue,
+  currency: string,
+  today: string,
+  metric: RevenueMetric = "net",
+): YearComparison {
   const year = Number(today.slice(0, 4));
   const thisMonth = Number(today.slice(5, 7));
   const months = Array.from(
@@ -49,10 +63,10 @@ export function yearComparison(revenue: Revenue, currency: string, today: string
   return {
     months,
     current: months.map((month, index) =>
-      index < thisMonth ? revenueOf(revenue, currency, month) : null,
+      index < thisMonth ? revenueOf(revenue, currency, month, metric) : null,
     ),
     previous: months.map((month) =>
-      revenueOf(revenue, currency, `${String(year - 1)}${month.slice(4)}`),
+      revenueOf(revenue, currency, `${String(year - 1)}${month.slice(4)}`, metric),
     ),
   };
 }
@@ -73,7 +87,7 @@ export function recentMonths(
   today: string,
   count = 12,
 ): number[] {
-  return monthWindow(today, count).map((month) => revenueOf(revenue, currency, month));
+  return monthWindow(today, count).map((month) => revenueOf(revenue, currency, month, "net"));
 }
 
 /** Share of accepted quotes among the decided ones; null when none was decided. */

@@ -23,9 +23,18 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+
+from rhinvoice.domain.customer.customer import MAX_DISPLAY_NAME, MAX_NAME
+from rhinvoice.domain.shared.address import (
+    MAX_ADDRESS_TEXT,
+    MAX_CREDITOR_CITY,
+    MAX_CREDITOR_STREET,
+    MAX_CREDITOR_SUPPLEMENT,
+)
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -68,12 +77,14 @@ sessions = Table(
 )
 
 
-def _address_columns(prefix: str = "", *, nullable: bool = False) -> list[Column[str]]:
-    """Structured address (Swiss QR-bill field lengths)."""
+def _address_columns(
+    prefix: str = "", *, nullable: bool = False, customer: bool = False
+) -> list[Column[str]]:
+    """Structured address for a customer or a creditor."""
     return [
         Column(
             f"{prefix}street",
-            String(70),
+            String(MAX_ADDRESS_TEXT if customer else MAX_CREDITOR_STREET),
             nullable=nullable,
             server_default=None if nullable else "",
         ),
@@ -85,12 +96,16 @@ def _address_columns(prefix: str = "", *, nullable: bool = False) -> list[Column
         ),
         Column(
             f"{prefix}supplement",
-            String(70),
+            String(MAX_ADDRESS_TEXT if customer else MAX_CREDITOR_SUPPLEMENT),
             nullable=nullable,
             server_default=None if nullable else "",
         ),
         Column(f"{prefix}postal_code", String(16), nullable=nullable),
-        Column(f"{prefix}city", String(35), nullable=nullable),
+        Column(
+            f"{prefix}city",
+            String(MAX_ADDRESS_TEXT if customer else MAX_CREDITOR_CITY),
+            nullable=nullable,
+        ),
         Column(f"{prefix}country", String(2), nullable=nullable),
     ]
 
@@ -171,13 +186,13 @@ customers = Table(
     Column("id", Uuid(), primary_key=True),
     Column("number", String(20), nullable=False, unique=True),
     Column("kind", String(10), nullable=False),
-    Column("company_name", String(70), nullable=False, server_default=""),
+    Column("company_name", String(MAX_NAME), nullable=False, server_default=""),
     Column("salutation", String(50), nullable=False, server_default=""),
-    Column("first_name", String(50), nullable=False, server_default=""),
-    Column("last_name", String(50), nullable=False, server_default=""),
-    Column("contact_person", String(70), nullable=False, server_default=""),
-    *_address_columns(),
-    *_address_columns("delivery_", nullable=True),
+    Column("first_name", String(MAX_NAME), nullable=False, server_default=""),
+    Column("last_name", String(MAX_NAME), nullable=False, server_default=""),
+    Column("contact_person", String(MAX_NAME), nullable=False, server_default=""),
+    *_address_columns(customer=True),
+    *_address_columns("delivery_", nullable=True, customer=True),
     Column("email", String(254)),
     Column("phone", String(50), nullable=False, server_default=""),
     Column("vat_number", String(40)),
@@ -191,6 +206,7 @@ customers = Table(
     Column("print_layout_id", Uuid(), ForeignKey("print_layouts.id", ondelete="SET NULL")),
     Column("note", Text, nullable=False, server_default=""),
     Column("archived", Boolean, nullable=False, server_default="false"),
+    Column("provisional", Boolean, nullable=False, server_default="false"),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
@@ -315,7 +331,7 @@ documents = Table(
     Column("snapshot", JSONB),
     Column("issued_totals", JSONB),
     # Denormalised values for lists, sorting, search and the dashboard.
-    Column("customer_name", String(200), nullable=False, server_default=""),
+    Column("customer_name", String(MAX_DISPLAY_NAME), nullable=False, server_default=""),
     Column("net_amount", Numeric(14, 2), nullable=False),
     Column("total_amount", Numeric(14, 2), nullable=False),
     Column("open_amount", Numeric(14, 2), nullable=False),
@@ -361,6 +377,42 @@ document_lines = Table(
         name="alternative_names_its_position",
     ),
 )
+
+suppliers = Table(
+    "suppliers",
+    metadata,
+    Column("id", Integer(), primary_key=True),
+    Column("name", String(200), nullable=False),
+    Column("street", String(150), nullable=False, server_default=""),
+    Column("postal_code", String(16), nullable=False, server_default=""),
+    Column("city", String(80), nullable=False, server_default=""),
+    Column("email", String(254), nullable=False, server_default=""),
+    Column("archived", Boolean(), nullable=False, server_default=text("false")),
+)
+Index("uq_suppliers_name", func.lower(suppliers.c.name), unique=True)
+
+supplier_costs = Table(
+    "supplier_costs",
+    metadata,
+    Column("document_id", Uuid(), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("supplier_id", Integer(), ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=False, index=True),
+    Column("supplier", String(200), nullable=False),
+    Column("currency", String(3), nullable=False),
+    Column("expected", Numeric(12, 2), nullable=False),
+    Column("actual", Numeric(12, 2)),
+    Column("reference", String(100), nullable=False),
+    Column("reconciled", Boolean(), nullable=False),
+    Column("paid", Boolean(), nullable=False),
+    Column("file_name", String(255)),
+    Column("receipt", LargeBinary),
+    CheckConstraint("expected >= 0 AND actual >= 0", name="amounts"),
+    CheckConstraint("(file_name IS NULL) = (receipt IS NULL)", name="complete_receipt"),
+    CheckConstraint(
+        "(NOT reconciled AND NOT paid) OR (actual IS NOT NULL AND reference <> '')",
+        name="received",
+    ),
+)
+
 
 document_payments = Table(
     "document_payments",

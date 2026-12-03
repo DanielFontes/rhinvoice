@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from rhinvoice.application.common import MAX_PAGE_SIZE, PageRequest, SortDirection
-from rhinvoice.application.document.ports import DocumentQuery, DocumentSort
+from rhinvoice.application.document.ports import DocumentQuery, DocumentSort, SupplierCostBreakdown
 from rhinvoice.domain.document.document import DisplayStatus, DocumentType
 from rhinvoice.domain.shared.money import Money
 
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         CustomerRevenue,
         DocumentSummary,
         MonthlyRevenue,
+        OpenSupplierCosts,
     )
     from rhinvoice.application.uow import UnitOfWork, UnitOfWorkFactory
     from rhinvoice.domain.shared.clock import Clock
@@ -85,6 +86,7 @@ class YearToDate:
     currency: Currency
     current: Money
     previous: Money
+    costs: SupplierCostBreakdown = SupplierCostBreakdown()
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +103,7 @@ class Dashboard:
     currency: Currency | None
     """The company's default currency, shown first; None before the company is set up."""
     figures: list[CurrencyFigures]
+    open_supplier_costs: list[OpenSupplierCosts]
     revenue: list[MonthlyRevenue]
     """Per month since January of last year: this year against last year."""
     year_to_date: list[YearToDate]
@@ -201,15 +204,18 @@ def same_day_last_year(today: date) -> date:
 
 
 def year_to_date(
-    current: dict[Currency, Money], previous: dict[Currency, Money]
+    current: dict[Currency, Money],
+    previous: dict[Currency, Money],
+    costs: dict[Currency, SupplierCostBreakdown],
 ) -> list[YearToDate]:
     return [
         YearToDate(
             currency,
             current.get(currency, Money.zero(currency)),
             previous.get(currency, Money.zero(currency)),
+            costs.get(currency, SupplierCostBreakdown()),
         )
-        for currency in sorted(current.keys() | previous.keys())
+        for currency in sorted(current.keys() | previous.keys() | costs.keys())
     ]
 
 
@@ -263,12 +269,14 @@ class DashboardHandlers:
                 today=today,
                 currency=None if company is None else company.default_currency,
                 figures=uow.documents.figures(today),
-                revenue=uow.documents.revenue_by_month(date(today.year - 1, 1, 1)),
+                open_supplier_costs=uow.documents.open_supplier_costs(),
+                revenue=uow.documents.revenue_by_month(date(today.year - 1, 1, 1), today),
                 year_to_date=year_to_date(
                     uow.documents.revenue_between(this_year, today),
                     uow.documents.revenue_between(
                         date(today.year - 1, 1, 1), same_day_last_year(today)
                     ),
+                    uow.documents.supplier_costs_between(this_year, today),
                 ),
                 recent=uow.documents.recent_events(RECENT_EVENTS, today),
                 aging=aging(open_invoices, today),

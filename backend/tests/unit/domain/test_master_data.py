@@ -242,11 +242,11 @@ def test_person_customer() -> None:
             "last_name is required",
         ),
         ({"salutation": "x" * 51}, "salutation", "salutation must be at most 50 characters long"),
-        ({"first_name": "x" * 51}, "first_name", "first_name must be at most 50 characters long"),
+        ({"first_name": "x" * 255}, "first_name", "first_name must be at most 254 characters long"),
         (
-            {"contact_person": "x" * 71},
+            {"contact_person": "x" * 255},
             "contact_person",
-            "contact_person must be at most 70 characters long",
+            "contact_person must be at most 254 characters long",
         ),
         ({"phone": "1" * 51}, "phone", "phone must be at most 50 characters long"),
         (

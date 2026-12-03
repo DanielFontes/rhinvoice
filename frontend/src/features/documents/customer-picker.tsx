@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserPlusIcon } from "lucide-react";
+import { ArchiveIcon, UserPlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "@/components/i18n/use-i18n";
 import { Autocomplete } from "@/components/ui/autocomplete";
+import { Badge } from "@/components/ui/badge";
 import { useDebouncedValue } from "@/components/use-debounced-value";
 import {
   customerOptionQuery,
@@ -16,6 +17,7 @@ interface CustomerPickerProps {
   readonly onChange: (customer: CustomerOption) => void;
   /** Offered when the search finds nothing: create a customer with the typed name. */
   readonly onCreate?: ((name: string) => void) | undefined;
+  readonly includeArchived?: boolean;
   readonly id?: string;
   readonly placeholder?: string;
   readonly "aria-describedby"?: string | undefined;
@@ -27,6 +29,7 @@ export function CustomerPicker({
   value,
   onChange,
   onCreate,
+  includeArchived = false,
   id,
   placeholder,
   ...aria
@@ -40,7 +43,7 @@ export function CustomerPicker({
   const text = draft ?? selectedName;
   const term = useDebouncedValue(text, 200);
   const searching = draft !== null;
-  const options = useQuery({ ...customerOptionsQuery(term), enabled: searching });
+  const options = useQuery({ ...customerOptionsQuery(term, includeArchived), enabled: searching });
   const found = searching ? (options.data?.items ?? []) : [];
   // Only once the search for exactly this text is done and empty.
   const nothingFound =
@@ -85,7 +88,15 @@ export function CustomerPicker({
       }}
       renderOption={(customer) => (
         <>
-          <span className="font-medium">{customer.display_name}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{customer.display_name}</span>
+            {customer.archived ? (
+              <Badge>
+                <ArchiveIcon aria-hidden="true" />
+                {t("common.archived")}
+              </Badge>
+            ) : null}
+          </div>
           <span className="text-xs text-muted-foreground">
             {customer.number} · {customer.address.postal_code} {customer.address.city}
           </span>

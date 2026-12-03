@@ -5,6 +5,15 @@ before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+- Create, edit and reuse subcontractors from the invoice editor or the subcontractor directory.
+  The dashboard shows billed and outstanding estimated net costs per supplier and currency.
+  Next to year-to-date revenue it shows subcontractor costs and revenue after these costs.
+  The actual net amount replaces the estimate when the supplier bills the job. The monthly
+  chart and table can also deduct these costs for both the current and previous year.
+- Track subcontracted work privately on each invoice. Compare the expected and invoiced net cost,
+  record the supplier's invoice number and payment, and keep its PDF or XML receipt internally.
+
 ## [0.16.0] – 2026-11-29
 
 ### Added

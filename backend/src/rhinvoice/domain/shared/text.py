@@ -14,11 +14,17 @@ def clean_text(value: str, field: str, *, max_length: int, required: bool = Fals
     """Strip surrounding whitespace and enforce presence and maximum length."""
     cleaned = value.strip()
     if _CONTROL.search(cleaned):
-        raise ValidationError(field, f"{field} must not contain line breaks or control characters")
+        raise ValidationError(
+            field,
+            f"{field} must not contain line breaks or control characters",
+            code="invalid_text_characters",
+        )
     if required and not cleaned:
         raise ValidationError(field, f"{field} is required")
     if len(cleaned) > max_length:
-        raise ValidationError(field, f"{field} must be at most {max_length} characters long")
+        raise ValidationError(
+            field, f"{field} must be at most {max_length} characters long", code="text_too_long"
+        )
     return cleaned
 
 

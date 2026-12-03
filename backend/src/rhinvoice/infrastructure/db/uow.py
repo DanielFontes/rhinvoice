@@ -25,6 +25,7 @@ from rhinvoice.infrastructure.db.repositories.masterdata import (
 )
 from rhinvoice.infrastructure.db.repositories.onboarding import SqlOnboardingRepository
 from rhinvoice.infrastructure.db.repositories.recurring import SqlRecurringRepository
+from rhinvoice.infrastructure.db.repositories.suppliers import SqlSupplierRepository
 from rhinvoice.infrastructure.db.repositories.tax import SqlTaxRateRepository
 from rhinvoice.infrastructure.db.repositories.texts import (
     SqlLegalNoticeRepository,
@@ -70,6 +71,7 @@ class SqlUnitOfWork:
         self.tax_rates = SqlTaxRateRepository(self._connection)
         self.customers = SqlCustomerRepository(self._connection)
         self.articles = SqlArticleRepository(self._connection)
+        self.suppliers = SqlSupplierRepository(self._connection)
         self.units = SqlUnitRepository(self._connection)
         self.sequences = SqlNumberSequenceRepository(self._connection)
         self.documents = SqlDocumentRepository(self._connection)

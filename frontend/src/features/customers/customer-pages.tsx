@@ -137,12 +137,22 @@ function CustomerEditor({
           {t("customers.archivedNotice")}
         </p>
       ) : null}
+      {customer.provisional ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge>{t("customers.provisional")}</Badge>
+          {t("customers.provisionalNotice")}
+        </p>
+      ) : null}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,42rem)_1fr]">
         <CustomerForm
           key={customer.id}
           defaultValues={customerToForm(customer, locale)}
+          allowProvisional={customer.provisional}
           onSubmit={async (values) => {
-            await update.mutateAsync(formToRequest(values, locale));
+            await update.mutateAsync({
+              ...formToRequest(values, locale),
+              ...(customer.provisional && !values.provisional ? { provisional: false } : {}),
+            });
             toast.success(t("common.saved"));
           }}
         />

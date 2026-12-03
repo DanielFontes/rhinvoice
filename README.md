@@ -1,7 +1,7 @@
 # Rhinvoice
 
-[![CI](https://github.com/rhinvoice/rhinvoice/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rhinvoice/rhinvoice/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/github/v/tag/rhinvoice/rhinvoice?sort=semver&label=version&color=2a6db0)](https://github.com/rhinvoice/rhinvoice/tags)
+[![Upstream CI](https://github.com/rhinvoice/rhinvoice/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rhinvoice/rhinvoice/actions/workflows/ci.yml)
+[![Upstream version](https://img.shields.io/github/v/tag/rhinvoice/rhinvoice?sort=semver&label=upstream&color=2a6db0)](https://github.com/rhinvoice/rhinvoice/tags)
 [![License: AGPL-3.0](https://img.shields.io/github/license/rhinvoice/rhinvoice?color=8250df)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-rhinvoice.com-0e8a7e)](https://rhinvoice.com/docs/)
 [![Demo](https://img.shields.io/badge/demo-ch.rhinvoice.com-e36209)](https://ch.rhinvoice.com)
@@ -13,11 +13,27 @@ Docker, or as an app on Windows and Mac: your data stays with you.
 
 > Rhein + Invoice: the Rhine connects CH, FL, AT and DE.
 
+## About this fork
+
+This fork modifies [rhinvoice/rhinvoice](https://github.com/rhinvoice/rhinvoice). The changes
+described below were implemented with AI assistance (OpenAI Codex) under the fork maintainer's
+direction. This fork notice was added on 3 December 2026. The fork is licensed under the
+[GNU Affero General Public License v3.0 or later](LICENSE).
+
+- Manage reusable subcontractors and track estimated costs, incoming invoices and supplier
+  payments internally. The dashboard shows open supplier costs and revenue after these costs.
+- Keep quote prospects as provisional customers. Archived customers can be found when creating
+  quotes and are restored when a quote is accepted. The customer list has filters for both flags.
+- Accept longer names and address fields when entering or importing customers, with field-specific
+  import errors.
+- Permanently delete the last eligible numbered invoice or quote and release its number. A linked
+  cancellation invoice is deleted in the same operation if its number can also be released.
+
 Rhinvoice is in beta (0.x). Try it on a test installation before you write real invoices with it.
 
-**Documentation:** [rhinvoice.com/docs](https://rhinvoice.com/docs/) (English) · [rhinvoice.com/docs/de](https://rhinvoice.com/docs/de/) (Deutsch) · [français](https://rhinvoice.com/docs/fr/) · [italiano](https://rhinvoice.com/docs/it/) · Demo: [ch.rhinvoice.com](https://ch.rhinvoice.com)
+**Upstream documentation:** [rhinvoice.com/docs](https://rhinvoice.com/docs/) (English) · [rhinvoice.com/docs/de](https://rhinvoice.com/docs/de/) (Deutsch) · [français](https://rhinvoice.com/docs/fr/) · [italiano](https://rhinvoice.com/docs/it/) · Demo: [ch.rhinvoice.com](https://ch.rhinvoice.com)
 
-**Download:** [Windows 10/11](https://github.com/rhinvoice/rhinvoice/releases/latest/download/Rhinvoice-Setup-Windows.exe) · [Mac (Apple silicon)](https://github.com/rhinvoice/rhinvoice/releases/latest/download/Rhinvoice-macOS.dmg) (beta, no Docker needed) · or [with Docker](#quickstart-docker) on a server, a NAS or your own computer
+**Upstream downloads:** [Windows 10/11](https://github.com/rhinvoice/rhinvoice/releases/latest/download/Rhinvoice-Setup-Windows.exe) · [Mac (Apple silicon)](https://github.com/rhinvoice/rhinvoice/releases/latest/download/Rhinvoice-macOS.dmg) (beta, no Docker needed) · or [with Docker](#quickstart-docker) on a server, a NAS or your own computer
 
 ![The overview: revenue against last year, open and overdue amounts, open quotes](docs/screenshots/dashboard.png)
 
@@ -38,9 +54,9 @@ Rhinvoice is in beta (0.x). Try it on a test installation before you write real 
 - Quotes, invoices and cancellation invoices; turn a quote into an invoice, duplicate, cancel
 - Optional and alternative items in quotes; the invoice takes the items the customer chose
 - Editor with a live paper preview, line and document discounts, net or gross prices
-- Numbers assigned when issuing, without gaps, restarting with the calendar or fiscal year;
-  issued documents are immutable, also in the database (GoBD, OR 958f, BAO), the PDF is kept
-  with its SHA-256
+- Numbers assigned when issuing, without gaps, restarting with the calendar or fiscal year.
+  Issued documents are protected from editing in the database, and each archived PDF is kept
+  with its SHA-256. The fork allows the explicit last-document deletion described above.
 - Partial payments, open and overdue amounts, full-text search and saved views
 - Documents in German, English, French and Italian (French and Italian as written in
   Switzerland), with the QR-bill and the legal notices in the same language

@@ -59,6 +59,27 @@ describe("customer form", () => {
     ).toEqual({});
   });
 
+  it("accepts 254 characters in customer names and addresses", () => {
+    const text = "𠮷".repeat(254);
+    const values = {
+      company_name: text,
+      contact_person: text,
+      first_name: text,
+      last_name: text,
+      postal_code: "8001",
+      street: text,
+      supplement: text,
+      city: text,
+      has_delivery: true,
+      delivery_postal_code: "8001",
+      delivery_street: text,
+      delivery_supplement: text,
+      delivery_city: text,
+    };
+    expect(issues(values)).toEqual({});
+    expect(issues({ ...values, company_name: text + "x" })["company_name"]).toContain("254");
+  });
+
   it("builds the API request", () => {
     const request = formToRequest(
       {
@@ -137,6 +158,7 @@ describe("customer form", () => {
       print_layout_id: null,
       note: "",
       archived: false,
+      provisional: false,
       created_at: "2026-01-01T00:00:00Z",
     };
     const form = customerToForm(customer, "de-DE");
@@ -195,6 +217,7 @@ describe("customer form", () => {
         print_layout_id: null,
         note: "",
         archived: false,
+        provisional: false,
         created_at: "2026-01-01T00:00:00Z",
       },
       "de-CH",

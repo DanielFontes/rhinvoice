@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 
-type BackTarget = "/invoices" | "/quotes" | "/customers" | "/articles" | "/recurring";
+type BackTarget =
+  "/invoices" | "/quotes" | "/customers" | "/suppliers" | "/articles" | "/recurring";
 
 /** The way back to the page a sub-page belongs to, above its title. */
 export function BackLink({ to, label }: { readonly to: BackTarget; readonly label: string }) {

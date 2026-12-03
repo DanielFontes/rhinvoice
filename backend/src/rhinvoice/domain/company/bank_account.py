@@ -74,6 +74,8 @@ class BankAccount:
                 "a third party's account needs the holder's address",
                 code="holder_address_missing",
             )
+        else:
+            self.holder_address.validate_creditor_lengths()
 
     def as_default(self, *, is_default: bool) -> BankAccount:
         return replace(self, is_default=is_default)

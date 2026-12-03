@@ -11,7 +11,7 @@ type Customer = components["schemas"]["CustomerResponse"];
  */
 export interface EditorSheets {
   /** Create a customer named ``name``; null when closed without saving. */
-  readonly createCustomer: (name: string) => Promise<Customer | null>;
+  readonly createCustomer: (name: string, fromQuote: boolean) => Promise<Customer | null>;
   readonly editCustomer: (id: string) => Promise<void>;
   readonly addBankAccount: (currency: "CHF" | "EUR") => Promise<void>;
   readonly editCompanyTaxIds: () => Promise<void>;

@@ -12,6 +12,7 @@ import {
 
 const EMPTY: Dashboard = {
   figures: [],
+  open_supplier_costs: [],
   revenue: [],
   recent: [],
   aging: [],
@@ -37,13 +38,13 @@ function figure(currency: "CHF" | "EUR"): Dashboard["figures"][number] {
 }
 
 const REVENUE: Dashboard["revenue"] = [
-  { month: "2025-01-01", currency: "CHF", net: "100.00" },
-  { month: "2025-02-01", currency: "CHF", net: "200.00" },
-  { month: "2025-03-01", currency: "CHF", net: "300.00" },
-  { month: "2025-12-01", currency: "CHF", net: "900.00" },
-  { month: "2026-01-01", currency: "CHF", net: "150.00" },
-  { month: "2026-03-01", currency: "CHF", net: "-50.00" },
-  { month: "2026-03-01", currency: "EUR", net: "70.00" },
+  { month: "2025-01-01", currency: "CHF", net: "100.00", after_supplier_costs: "75.00" },
+  { month: "2025-02-01", currency: "CHF", net: "200.00", after_supplier_costs: "200.00" },
+  { month: "2025-03-01", currency: "CHF", net: "300.00", after_supplier_costs: "300.00" },
+  { month: "2025-12-01", currency: "CHF", net: "900.00", after_supplier_costs: "900.00" },
+  { month: "2026-01-01", currency: "CHF", net: "150.00", after_supplier_costs: "90.15" },
+  { month: "2026-03-01", currency: "CHF", net: "-50.00", after_supplier_costs: "-60.00" },
+  { month: "2026-03-01", currency: "EUR", net: "70.00", after_supplier_costs: "70.00" },
 ];
 
 describe("dashboardCurrencies", () => {
@@ -81,6 +82,9 @@ describe("yearComparison", () => {
     expect(comparison.months[11]).toBe("2026-12-01");
     expect(comparison.current).toEqual([150, 0, -50, ...Array<null>(9).fill(null)]);
     expect(comparison.previous).toEqual([100, 200, 300, 0, 0, 0, 0, 0, 0, 0, 0, 900]);
+    const afterCosts = yearComparison(REVENUE, "CHF", "2026-03-09", "after_supplier_costs");
+    expect(afterCosts.current).toEqual([90.15, 0, -60, ...Array<null>(9).fill(null)]);
+    expect(afterCosts.previous).toEqual([75, 200, 300, 0, 0, 0, 0, 0, 0, 0, 0, 900]);
     const december = yearComparison(REVENUE, "EUR", "2026-12-31");
     expect(december.current.every((value) => value !== null)).toBe(true);
   });

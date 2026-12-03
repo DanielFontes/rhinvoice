@@ -34,9 +34,15 @@ interface CustomerFormProps {
   readonly defaultValues: CustomerFormValues;
   readonly onSubmit: (values: CustomerFormValues) => Promise<unknown>;
   readonly submitLabel?: string;
+  readonly allowProvisional?: boolean;
 }
 
-export function CustomerForm({ defaultValues, onSubmit, submitLabel }: CustomerFormProps) {
+export function CustomerForm({
+  defaultValues,
+  onSubmit,
+  submitLabel,
+  allowProvisional = false,
+}: CustomerFormProps) {
   const { t, locale } = useI18n();
   const layouts = useQuery(printLayoutsQuery).data ?? [];
   const defaultLayout = layouts.find((named) => named.is_default);
@@ -358,6 +364,19 @@ export function CustomerForm({ defaultValues, onSubmit, submitLabel }: CustomerF
       <FormFooter
         saving={once.busy}
         dirty={isDirty}
+        beforeSubmit={
+          allowProvisional ? (
+            <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                disabled={once.busy}
+                {...form.register("provisional")}
+              />
+              {t("customers.provisional")}
+            </label>
+          ) : null
+        }
         {...(submitLabel === undefined ? {} : { label: submitLabel })}
       />
     </form>

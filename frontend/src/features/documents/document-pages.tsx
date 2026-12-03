@@ -22,7 +22,7 @@ import {
   MailIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
 import { useI18n } from "@/components/i18n/use-i18n";
@@ -57,6 +57,7 @@ import {
   documentPdfUrl,
   eInvoiceQuery,
   documentQuery,
+  removalQuery,
   useAddPayment,
   useAttachToNewDraft,
   useConvertQuote,
@@ -75,6 +76,7 @@ import { hasOptions } from "@/features/documents/convert-model";
 import { defaultTexts } from "@/features/documents/document-texts";
 import { DocumentEditor, type EditableType } from "@/features/documents/document-editor";
 import { documentToForm, emptyDocument } from "@/features/documents/document-form-model";
+import { SupplierCostCard } from "@/features/documents/supplier-cost";
 import { DocumentView } from "@/features/documents/document-view";
 import { IssuedAttachments } from "@/features/documents/document-attachments";
 import { AttachmentsCard, ImportedPdf } from "@/features/documents/imported-document";
@@ -97,7 +99,7 @@ import { showUndoToast } from "@/features/shared/undo";
 import { useErrorMessage } from "@/features/shared/use-error-message";
 import { cn } from "@/lib/cn";
 import { todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import type { MessageKey } from "@/lib/i18n";
 import { inProgramWindow } from "@/lib/program-window";
 import { canSharePdf, pdfFile, shareFile } from "@/lib/share";
@@ -199,7 +201,9 @@ export function NewDocumentPage({
             customer_id: customerId ?? "",
           }}
           pending={{ files: pending, onChange: setPending }}
-          onSave={(draft) => create.mutateAsync({ type, ...draft })}
+          onSave={(draft, cost) =>
+            create.mutateAsync({ type, ...draft, supplier_cost: cost ?? null })
+          }
           onSaved={async (saved, shouldIssue) => {
             // The draft exists now: whatever happens when attaching or issuing, continue
             // on its page so that a second click cannot create another draft.
@@ -253,10 +257,17 @@ export function DocumentPage({ documentId }: { readonly documentId: string }) {
   }
   if (document === undefined || company === undefined) return <PageSkeleton />;
   if (company === null) return <CompanyMissing />;
-  return document.status === "draft" ? (
-    <DraftPage key={document.id} document={document} company={company} />
-  ) : (
-    <IssuedPage document={document} company={company} />
+  return (
+    <Fragment key={document.id}>
+      {document.status === "draft" ? (
+        <DraftPage document={document} company={company} />
+      ) : (
+        <IssuedPage document={document} company={company} />
+      )}
+      {document.type === "invoice" && document.status === "draft" ? (
+        <SupplierCostCard id={document.id} currency={document.currency} />
+      ) : null}
+    </Fragment>
   );
 }
 
@@ -536,6 +547,11 @@ function IssuedPage({ document, company }: PageProps) {
           <IssuedAttachments documentId={document.id} />
         )}
       </div>
+      {view === "document" && document.type === "invoice" ? (
+        <div className="mx-auto w-full max-w-3xl">
+          <SupplierCostCard id={document.id} currency={document.currency} />
+        </div>
+      ) : null}
       {view === "details" ? (
         <DocumentView
           document={document}
@@ -644,7 +660,7 @@ interface MoreActionsProps {
 }
 
 function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const errorMessage = useErrorMessage();
   // The dialog keeps saying what it asks while it closes: "confirm" only opens it.
@@ -656,7 +672,9 @@ function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProp
   const duplicate = useDocumentAction("duplicate");
   const convert = useConvertQuote();
   const cancel = useDocumentAction("cancel");
-  const remove = useDeleteDocument();
+  const issued = document.status !== "draft";
+  const removal = useQuery({ ...removalQuery(document.id), enabled: issued });
+  const remove = useDeleteDocument(issued ? (document.number ?? undefined) : undefined);
   const fail = (caught: unknown) => {
     toast.error(errorMessage(caught) ?? t("error.generic"), { duration: Infinity });
   };
@@ -680,7 +698,7 @@ function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProp
       document.status === "paid");
   const canDuplicate = own && document.type !== "cancellation";
   const canRecur = own && document.type === "invoice";
-  const canDelete = document.status === "draft";
+  const canDelete = !issued || removal.data?.allowed === true;
   const closing = onWriteOff !== undefined || onRemoveWriteOff !== undefined;
   if (!canConvert && !canCancel && !canDuplicate && !canDelete && !canRecur && !closing) {
     return null;
@@ -775,7 +793,9 @@ function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProp
               }}
             >
               <Trash2Icon aria-hidden="true" />
-              {t("documents.deleteDraft")}
+              {issued
+                ? t("documents.deleteIssued", { type: t(`documentType.${document.type}`) })
+                : t("documents.deleteDraft")}
             </DropdownMenuItem>
           ) : null}
         </DropdownMenuContent>
@@ -790,13 +810,28 @@ function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProp
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {asked === "cancel" ? t("documents.cancelTitle") : t("documents.deleteTitle")}
+              {asked === "cancel"
+                ? t("documents.cancelTitle")
+                : issued
+                  ? t("documents.deleteIssuedTitle")
+                  : t("documents.deleteTitle")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {asked === "cancel"
                 ? t("documents.cancelDescription")
-                : t("documents.deleteDescription")}
+                : issued
+                  ? t("documents.deleteIssuedDescription", {
+                      number: document.number ?? "",
+                      date: formatDate(
+                        document.issue_date ?? document.created_at.slice(0, 10),
+                        locale,
+                      ),
+                    })
+                  : t("documents.deleteDescription")}
             </AlertDialogDescription>
+            {asked === "delete" && issued && document.cancelled_by_id !== null ? (
+              <p className="text-sm text-destructive">{t("documents.deleteIssuedCancellation")}</p>
+            ) : null}
           </AlertDialogHeader>
           {asked === "cancel" ? <FirstOfYearHint kind="cancellation" on="" /> : null}
           <AlertDialogFooter>
@@ -816,7 +851,9 @@ function MoreActions({ document, onWriteOff, onRemoveWriteOff }: MoreActionsProp
                         }
                       }, fail)
                     : remove.mutateAsync(document.id).then(async () => {
-                        toast.success(t("documents.deletedToast"));
+                        toast.success(
+                          t(issued ? "documents.deletedIssuedToast" : "documents.deletedToast"),
+                        );
                         await navigate({ to: LIST_PATH[document.type] });
                       }, fail),
                 )

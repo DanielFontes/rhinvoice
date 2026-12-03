@@ -11,6 +11,7 @@ export type SortDirection = components["schemas"]["SortDirection"];
 export interface CustomerListParams {
   readonly q: string;
   readonly includeArchived: boolean;
+  readonly includeProvisional: boolean;
   readonly sort: CustomerSort;
   readonly direction: SortDirection;
   readonly offset: number;
@@ -33,6 +34,7 @@ export function customerListQuery(params: CustomerListParams) {
             query: {
               q: params.q,
               include_archived: params.includeArchived,
+              include_provisional: params.includeProvisional,
               sort: params.sort,
               direction: params.direction,
               limit: params.limit,

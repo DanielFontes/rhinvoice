@@ -340,11 +340,11 @@ def test_same_day_last_year(today: date, expected: date) -> None:
 
 def test_year_to_date_lists_every_currency() -> None:
     euro = Money(Decimal(5), Currency.EUR)
-    assert year_to_date({Currency.CHF: chf("10")}, {Currency.EUR: euro}) == [
+    assert year_to_date({Currency.CHF: chf("10")}, {Currency.EUR: euro}, {}) == [
         YearToDate(Currency.CHF, chf("10"), chf("0")),
         YearToDate(Currency.EUR, Money.zero(Currency.EUR), euro),
     ]
-    assert year_to_date({}, {}) == []
+    assert year_to_date({}, {}, {}) == []
 
 
 def test_overdue_invoices_per_currency() -> None:

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, PlusIcon, SearchIcon, UsersIcon, UploadIcon } from "lucide-react";
+import { ArchiveIcon, ClockIcon, PlusIcon, SearchIcon, UsersIcon, UploadIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useI18n } from "@/components/i18n/use-i18n";
@@ -24,8 +24,9 @@ import {
 } from "@/components/ui/table";
 import { useDebouncedValue } from "@/components/use-debounced-value";
 import { useDocumentTitle } from "@/components/use-document-title";
-import { customerListQuery, type CustomerSort } from "@/features/customers/api";
-import { ariaSort, PAGE_SIZE, toggleSort, type ListSearch } from "@/features/shared/list-search";
+import { customerListQuery } from "@/features/customers/api";
+import { type CustomerListSearch } from "@/features/customers/customer-list-search";
+import { ariaSort, PAGE_SIZE, toggleSort } from "@/features/shared/list-search";
 import { Pagination } from "@/features/shared/pagination";
 import { companyQuery } from "@/features/shared/company-api";
 import { FormAlert } from "@/features/shared/form-alert";
@@ -33,8 +34,8 @@ import { useErrorMessage } from "@/features/shared/use-error-message";
 import { countryName } from "@/lib/countries";
 
 interface CustomerListPageProps {
-  readonly search: ListSearch<CustomerSort>;
-  readonly onSearchChange: (update: Partial<ListSearch<CustomerSort>>) => void;
+  readonly search: CustomerListSearch;
+  readonly onSearchChange: (update: Partial<CustomerListSearch>) => void;
 }
 
 export function CustomerListPage({ search, onSearchChange }: CustomerListPageProps) {
@@ -52,6 +53,7 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
     customerListQuery({
       q: search.q,
       includeArchived: search.archived,
+      includeProvisional: search.provisional,
       sort: search.sort,
       direction: search.dir,
       offset,
@@ -61,7 +63,7 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
   const data = query.data;
   // Only foreign countries are named, relative to the company's country.
   const homeCountry = useQuery(companyQuery).data?.country ?? "CH";
-  const filtered = search.q !== "" || search.archived;
+  const filtered = search.q !== "" || search.archived || search.provisional;
 
   const newButton = (
     <Button asChild>
@@ -89,7 +91,7 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
           </div>
         }
       />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:max-w-sm">
           <Label htmlFor="customer-search" className="sr-only">
             {t("customers.searchLabel")}
@@ -120,6 +122,16 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
           />
           <Label htmlFor="customer-archived">{t("common.showArchived")}</Label>
         </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="customer-provisional"
+            checked={search.provisional}
+            onCheckedChange={(provisional) => {
+              onSearchChange({ provisional, page: 1 });
+            }}
+          />
+          <Label htmlFor="customer-provisional">{t("customers.showProvisional")}</Label>
+        </div>
         <p className="text-sm text-muted-foreground sm:ml-auto" aria-live="polite">
           {data === undefined ? "" : t("common.results", { count: data.total })}
         </p>
@@ -144,7 +156,7 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
                 variant="outline"
                 onClick={() => {
                   setTerm("");
-                  onSearchChange({ q: "", archived: false, page: 1 });
+                  onSearchChange({ q: "", archived: false, provisional: false, page: 1 });
                 }}
               >
                 {t("customers.resetSearch")}
@@ -213,6 +225,12 @@ export function CustomerListPage({ search, onSearchChange }: CustomerListPagePro
                         <Badge>
                           <ArchiveIcon aria-hidden="true" />
                           {t("common.archived")}
+                        </Badge>
+                      ) : null}
+                      {customer.provisional ? (
+                        <Badge>
+                          <ClockIcon aria-hidden="true" />
+                          {t("customers.provisional")}
                         </Badge>
                       ) : null}
                     </div>

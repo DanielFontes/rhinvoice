@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict, replace
 from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import (
     ColumnElement,
     Date,
+    DateTime,
     Uuid,
     and_,
     any_,
@@ -21,12 +23,16 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     true,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import OperationalError
 
 from rhinvoice.application.common import Page, SortDirection
+from rhinvoice.application.errors import ConflictError
 from rhinvoice.application.document.ports import (
     BadDebt,
     CurrencyFigures,
@@ -36,6 +42,8 @@ from rhinvoice.application.document.ports import (
     DocumentSort,
     DocumentSummary,
     MonthlyRevenue,
+    OpenSupplierCosts,
+    SupplierCostBreakdown,
 )
 from rhinvoice.domain.catalog.unit import LineUnit
 from rhinvoice.domain.document.attachment import Attachment
@@ -58,6 +66,7 @@ from rhinvoice.domain.document.lines import (
     LineKind,
     PriceMode,
 )
+from rhinvoice.domain.document.supplier_cost import SupplierCost
 from rhinvoice.domain.document.write_off import WriteOff, WriteOffReason
 from rhinvoice.domain.shared.language import Language
 from rhinvoice.domain.shared.money import Currency, Money
@@ -75,12 +84,15 @@ from rhinvoice.infrastructure.db.serialization import (
 )
 from rhinvoice.infrastructure.db.tables import (
     document_attachments,
+    supplier_costs,
+    suppliers,
     document_events,
     document_lines,
     document_payments,
     document_pdfs,
     document_write_offs,
     documents,
+    reminders,
 )
 
 if TYPE_CHECKING:
@@ -181,7 +193,7 @@ def _document_values(document: Document, index: DocumentIndex) -> dict[str, Any]
         "issued_totals": (
             None if document.issued_totals is None else totals_to_json(document.issued_totals)
         ),
-        "customer_name": index.customer_name[:200],
+        "customer_name": index.customer_name,
         "net_amount": index.net.amount,
         "total_amount": index.total.amount,
         "open_amount": index.open_amount.amount,
@@ -348,6 +360,15 @@ def _conditions(query: DocumentQuery, *, with_status: bool) -> list[ColumnElemen
         conditions.append(or_(*(_status_condition(s, query.today) for s in query.statuses)))
     if query.customer_id is not None:
         conditions.append(documents.c.customer_id == query.customer_id)
+    if query.supplier_id is not None:
+        conditions.append(documents.c.id.in_(
+            select(supplier_costs.c.document_id).where(supplier_costs.c.supplier_id == query.supplier_id)
+        ))
+    if with_status and query.supplier_unpaid:
+        unpaid = select(supplier_costs.c.document_id).where(supplier_costs.c.paid.is_(False))
+        if query.supplier_currency is not None:
+            unpaid = unpaid.where(supplier_costs.c.currency == query.supplier_currency.value)
+        conditions.append(documents.c.id.in_(unpaid))
     if query.origin is not None:
         conditions.append(documents.c.origin == query.origin.value)
     if query.year is not None:
@@ -480,6 +501,24 @@ class SqlDocumentRepository:
         latest: date | None = self._connection.execute(statement).scalar_one()
         return latest
 
+    def has_customer_business(self, customer_id: UUID, today: date) -> bool:
+        relevant = select(1).select_from(documents).where(
+            documents.c.customer_id == customer_id,
+            or_(
+                documents.c.type == DocumentType.INVOICE.value,
+                and_(
+                    documents.c.type == DocumentType.QUOTE.value,
+                    or_(
+                        documents.c.status.in_(
+                            [DocumentStatus.DRAFT.value, DocumentStatus.ACCEPTED.value]
+                        ),
+                        _status_condition(DisplayStatus.SENT, today),
+                    ),
+                ),
+            ),
+        )
+        return bool(self._connection.scalar(select(relevant.exists())))
+
     # --- Saving ------------------------------------------------------------------
 
     def add(self, document: Document, index: DocumentIndex) -> None:
@@ -522,6 +561,68 @@ class SqlDocumentRepository:
             delete(document_attachments).where(document_attachments.c.document_id == document_id)
         )
         self._connection.execute(delete(documents).where(documents.c.id == document_id))
+
+    def lock_for_removal(self) -> None:
+        # Serialise with issuing, imports and number-sequence configuration.
+        try:
+            self._connection.execute(
+                text("LOCK TABLE documents, number_sequences IN EXCLUSIVE MODE NOWAIT")
+            )
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == "55P03":
+                raise ConflictError(
+                    "Documents are being changed. Please try again.", code="delete_busy"
+                ) from error
+            raise
+
+    def has_newer_numbered(self, document: Document) -> bool:
+        statement = select(func.count()).select_from(documents).where(
+            documents.c.type == document.type.value,
+            documents.c.number.is_not(None),
+            documents.c.id != document.id,
+            or_(
+                and_(
+                    documents.c.origin == DocumentOrigin.RHINVOICE.value,
+                    documents.c.issued_at > document.issued_at,
+                ),
+                documents.c.issue_date > document.content.issue_date,
+                and_(
+                    func.regexp_replace(documents.c.number, "[0-9]", "", "g")
+                    == func.regexp_replace(literal(document.number), "[0-9]", "", "g"),
+                    documents.c.number.collate(NATURAL_COLLATION) > document.number,
+                ),
+            ),
+        )
+        return bool(self._connection.scalar(statement))
+
+    def delete_numbered(self, document_ids: Sequence[UUID]) -> None:
+        self._connection.execute(
+            text("SELECT set_config('rhinvoice.removal_ids', :ids, true)"),
+            {"ids": ",".join(str(item) for item in document_ids)},
+        )
+        # Copies and converted documents keep their contents and history.
+        self._connection.execute(
+            update(documents).where(documents.c.source_id.in_(document_ids)).values(source_id=None)
+        )
+        self._connection.execute(
+            update(documents).where(documents.c.converted_to_id.in_(document_ids))
+            .values(converted_to_id=None)
+        )
+        for document_id in document_ids:
+            self._connection.execute(
+                delete(reminders).where(reminders.c.invoice_id == document_id)
+            )
+            self._connection.execute(
+                delete(document_write_offs).where(document_write_offs.c.document_id == document_id)
+            )
+            self._connection.execute(
+                delete(document_attachments).where(document_attachments.c.document_id == document_id)
+            )
+            self._connection.execute(
+                delete(document_pdfs).where(document_pdfs.c.document_id == document_id)
+            )
+            self._connection.execute(delete(documents).where(documents.c.id == document_id))
+        self._connection.execute(text("SELECT set_config('rhinvoice.removal_ids', '', true)"))
 
     def _insert_lines(self, document: Document) -> None:
         if document.content.lines:
@@ -638,6 +739,45 @@ class SqlDocumentRepository:
         found = (self.get(row) for row in self._connection.execute(statement).scalars())
         return [document for document in found if document is not None]
 
+    def costs_of(self, ids: Sequence[UUID]) -> dict[UUID, tuple[SupplierCost, str | None]]:
+        c = supplier_costs.c
+        rows = self._connection.execute(
+            select(c.document_id, suppliers.c.name, c.supplier_id, c.currency, c.expected, c.actual,
+                   c.reference, c.reconciled, c.paid, c.file_name)
+            .select_from(supplier_costs.join(suppliers)).where(c.document_id.in_(ids))
+        )
+        return {
+            row.document_id: (
+                SupplierCost(row.name, Currency(row.currency), row.expected, row.actual,
+                             row.reference, row.reconciled, row.paid, supplier_id=row.supplier_id),
+                row.file_name,
+            )
+            for row in rows
+        }
+
+    def save_cost(self, document_id: UUID, cost: SupplierCost) -> None:
+        fields = asdict(cost)
+        statement = pg_insert(supplier_costs).values(document_id=document_id, **fields)
+        self._connection.execute(
+            statement.on_conflict_do_update(index_elements=["document_id"], set_=fields)
+        )
+
+    def delete_cost(self, document_id: UUID) -> None:
+        self._connection.execute(delete(supplier_costs).where(supplier_costs.c.document_id == document_id))
+
+    def save_receipt(self, document_id: UUID, name: str, content: bytes) -> None:
+        self._connection.execute(
+            update(supplier_costs).where(supplier_costs.c.document_id == document_id)
+            .values(file_name=name, receipt=content)
+        )
+
+    def receipt(self, document_id: UUID) -> tuple[str, bytes] | None:
+        c = supplier_costs.c
+        row = self._connection.execute(
+            select(c.file_name, c.receipt).where(c.document_id == document_id, c.file_name.is_not(None))
+        ).first()
+        return None if row is None else (row.file_name, bytes(row.receipt))
+
     def get_pdf(self, document_id: UUID) -> bytes | None:
         statement = select(document_pdfs.c.content).where(
             document_pdfs.c.document_id == document_id
@@ -728,7 +868,16 @@ class SqlDocumentRepository:
             totals=self._totals(query),
             status_counts=self._status_counts(query),
             years=self._years(query),
+            supplier_unpaid_count=self._supplier_unpaid_count(query),
         )
+
+    def _supplier_unpaid_count(self, query: DocumentQuery) -> int:
+        if DocumentType.INVOICE not in query.types:
+            return 0
+        selection = replace(query, supplier_unpaid=True, statuses=frozenset())
+        return self._connection.execute(
+            select(func.count()).select_from(documents).where(*_conditions(selection, with_status=True))
+        ).scalar_one()
 
     def _totals(self, query: DocumentQuery) -> list[CurrencyTotals]:
         # Cancelled invoices and their cancellations net out; drafts are not issued yet.
@@ -790,6 +939,20 @@ class SqlDocumentRepository:
         )
         return [int(row) for row in self._connection.execute(statement).scalars()]
 
+    def open_supplier_costs(self) -> list[OpenSupplierCosts]:
+        c = supplier_costs.c
+        rows = self._connection.execute(
+            select(
+                c.currency, func.count(), func.sum(func.coalesce(c.actual, c.expected)),
+                func.sum(case((c.actual.is_(None), c.expected), else_=0)),
+            )
+            .where(c.paid.is_(False))
+            .group_by(c.currency)
+            .order_by(c.currency)
+        )
+        return [OpenSupplierCosts(Currency(currency), count, total, estimated)
+                for currency, count, total, estimated in rows]
+
     def figures(self, today: date) -> list[CurrencyFigures]:
         invoices = documents.c.type == DocumentType.INVOICE.value
         is_open = documents.c.status.in_(OPEN)
@@ -836,25 +999,32 @@ class SqlDocumentRepository:
             )
         return result
 
-    def revenue_by_month(self, since: date) -> list[MonthlyRevenue]:
-        month = func.date_trunc("month", documents.c.issue_date).label("month")
-        statement = (
-            select(month, documents.c.currency, func.sum(documents.c.net_amount).label("net"))
-            .where(
-                documents.c.type.in_([DocumentType.INVOICE.value, DocumentType.CANCELLATION.value]),
-                documents.c.status != DocumentStatus.DRAFT.value,
-                documents.c.issue_date >= since,
-            )
-            .group_by(month, documents.c.currency)
-            .order_by(month, documents.c.currency)
+    def revenue_by_month(self, since: date, until: date | None = None) -> list[MonthlyRevenue]:
+        d, c = documents.c, supplier_costs.c
+        issued = and_(
+            d.status != DocumentStatus.DRAFT.value,
+            d.issue_date.between(since, until or date.max),
+        )
+        month = func.date_trunc("month", d.issue_date, type_=DateTime).label("month")
+        zero = literal(Decimal(0))
+        sales = select(month, d.currency, d.net_amount.label("net"), zero.label("cost")).where(
+            issued, d.type.in_((DocumentType.INVOICE.value, DocumentType.CANCELLATION.value))
+        )
+        purchases = (
+            select(month, c.currency, zero, func.coalesce(c.actual, c.expected))
+            .select_from(supplier_costs.join(documents))
+            .where(issued, d.type == DocumentType.INVOICE.value)
+        )
+        # Each amount lands in its own currency, even when an invoice and its supplier bill differ.
+        entries = sales.union_all(purchases).subquery().c
+        rows = self._connection.execute(
+            select(entries.month, entries.currency, func.sum(entries.net), func.sum(entries.cost))
+            .group_by(entries.month, entries.currency)
+            .order_by(entries.month, entries.currency)
         )
         return [
-            MonthlyRevenue(
-                month=row["month"].date(),
-                currency=Currency(row["currency"]),
-                net=Money(Decimal(row["net"]), Currency(row["currency"])),
-            )
-            for row in self._connection.execute(statement).mappings()
+            MonthlyRevenue(month.date(), Currency(currency), Money(net, Currency(currency)), costs)
+            for month, currency, net, costs in rows
         ]
 
     def revenue_by_customer(self, since: date) -> list[CustomerRevenue]:
@@ -904,6 +1074,27 @@ class SqlDocumentRepository:
         return {
             Currency(row["currency"]): Money(Decimal(row["net"]), Currency(row["currency"]))
             for row in self._connection.execute(statement).mappings()
+        }
+
+    def supplier_costs_between(self, start: date, end: date) -> dict[Currency, SupplierCostBreakdown]:
+        costs = supplier_costs.c
+        rows = self._connection.execute(
+            select(
+                costs.currency,
+                func.coalesce(func.sum(costs.actual), 0),
+                func.sum(case((costs.actual.is_(None), costs.expected), else_=0)),
+            )
+            .select_from(supplier_costs.join(documents))
+            .where(
+                documents.c.type == DocumentType.INVOICE.value,
+                documents.c.status != DocumentStatus.DRAFT.value,
+                documents.c.issue_date.between(start, end),
+            )
+            .group_by(costs.currency)
+        )
+        return {
+            Currency(currency): SupplierCostBreakdown(billed, estimated)
+            for currency, billed, estimated in rows
         }
 
     def days_to_pay(self, since: date) -> list[tuple[Currency, int]]:

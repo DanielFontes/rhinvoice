@@ -28,10 +28,11 @@ class CustomerQuery:
     sort: CustomerSort = CustomerSort.NUMBER
     direction: SortDirection = SortDirection.ASC
     page: PageRequest = field(default_factory=PageRequest)
+    include_provisional: bool = True
 
 
 class CustomerRepository(Protocol):
-    def get(self, customer_id: UUID) -> Customer | None: ...
+    def get(self, customer_id: UUID, *, for_update: bool = False) -> Customer | None: ...
     def number_exists(self, number: str, *, exclude_id: UUID | None = None) -> bool: ...
     def all(self) -> list[Customer]:
         """Return every customer, archived ones too (for the import's duplicate check)."""

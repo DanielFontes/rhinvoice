@@ -466,6 +466,7 @@ def test_line_validation_names_the_line(user_client: TestClient, customer_id: st
 def test_dashboard(user_client: TestClient, customer_id: str) -> None:
     empty = user_client.get("/api/dashboard").json()
     assert empty == {
+        "open_supplier_costs": [],
         "figures": [],
         "revenue": [],
         "recent": [],
@@ -492,7 +493,9 @@ def test_dashboard(user_client: TestClient, customer_id: str) -> None:
             "overdue_count": 0,
         },
     ]
-    assert overview["revenue"] == [{"month": "2026-01-01", "currency": "CHF", "net": "1500.00"}]
+    assert overview["revenue"] == [
+        {"month": "2026-01-01", "currency": "CHF", "net": "1500.00", "after_supplier_costs": "1500.00"}
+    ]
     assert [(item["document"]["id"], item["event"]) for item in overview["recent"]] == [
         (invoice["id"], "issued"),
         (invoice["id"], "created"),
@@ -519,7 +522,14 @@ def test_dashboard(user_client: TestClient, customer_id: str) -> None:
     ]
     assert (overview["quotes"], overview["days_to_pay"]) == ([], [])
     assert overview["year_to_date"] == [
-        {"currency": "CHF", "current": "1500.00", "previous": "0.00"}
+        {
+            "currency": "CHF",
+            "current": "1500.00",
+            "previous": "0.00",
+            "supplier_costs": "0.00",
+            "estimated_supplier_costs": "0.00",
+            "after_supplier_costs": "1500.00",
+        }
     ]
 
 
@@ -532,7 +542,9 @@ def test_pass_through_items_are_owed_but_no_revenue(
     # 1500 + 121.50 VAT + 250.35 pass-through = 1871.85 owed, of which 1500 are revenue.
     assert overview["figures"][0]["open"] == "1871.85"
     assert overview["aging"][0]["not_due"] == "1871.85"
-    assert overview["revenue"] == [{"month": "2026-01-01", "currency": "CHF", "net": "1500.00"}]
+    assert overview["revenue"] == [
+        {"month": "2026-01-01", "currency": "CHF", "net": "1500.00", "after_supplier_costs": "1500.00"}
+    ]
     assert overview["top_customers"][0]["net"] == "1500.00"
     assert overview["year_to_date"][0]["current"] == "1500.00"
     listed = user_client.get("/api/documents?type=invoice").json()

@@ -58,6 +58,8 @@ class SaveCustomer:
     note: str = ""
     customer_since: date | None = None
     """When the customer relationship began, e.g. from the old program; kept otherwise."""
+    provisional: bool | None = None
+    """Archive when a quote is declined and there is no other business with the customer."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +81,9 @@ class CustomerHandlers:
             customer = build_customer(
                 new_id(), number, command, now=self.clock.now(), existing=None
             )
+            # A provisional customer becomes active when their first document is saved.
+            if customer.provisional:
+                customer = customer.archive()
             self._ensure_unique(uow, customer.number, exclude_id=None)
             check_print_layout(uow, customer.print_layout_id)
             uow.customers.add(customer)
@@ -87,11 +92,13 @@ class CustomerHandlers:
 
     def update(self, customer_id: UUID, command: SaveCustomer) -> Customer:
         with self.uow() as uow:
-            existing = self._require(uow, customer_id)
+            existing = self._require(uow, customer_id, for_update=True)
             number = command.number.strip() or existing.number
             customer = build_customer(
                 customer_id, number, command, now=self.clock.now(), existing=existing
             )
+            if existing.provisional and not customer.provisional:
+                customer = customer.restore()
             self._ensure_unique(uow, customer.number, exclude_id=customer_id)
             check_print_layout(uow, customer.print_layout_id)
             uow.customers.update(customer)
@@ -106,7 +113,7 @@ class CustomerHandlers:
 
     def _change(self, customer_id: UUID, change: Callable[[Customer], Customer]) -> Customer:
         with self.uow() as uow:
-            customer = change(self._require(uow, customer_id))
+            customer = change(self._require(uow, customer_id, for_update=True))
             uow.customers.update(customer)
             uow.commit()
         return customer
@@ -118,8 +125,8 @@ class CustomerHandlers:
             raise ConflictError(message, details={"number": message})
 
     @staticmethod
-    def _require(uow: UnitOfWork, customer_id: UUID) -> Customer:
-        customer = uow.customers.get(customer_id)
+    def _require(uow: UnitOfWork, customer_id: UUID, *, for_update: bool = False) -> Customer:
+        customer = uow.customers.get(customer_id, for_update=for_update)
         if customer is None:
             raise NotFoundError("customer not found")
         return customer
@@ -170,6 +177,11 @@ def build_customer(
         ),
         note=command.note,
         archived=False if existing is None else existing.archived,
+        provisional=(
+            command.provisional
+            if command.provisional is not None
+            else existing is not None and existing.provisional
+        ),
     )
 
 

@@ -79,9 +79,8 @@ def swiss_text(text: str) -> str:
 
 
 def _address(name: str, address: Address) -> dict[str, str]:
-    # The other fields share the limits of the QR-bill (domain/shared/address.py);
-    # names of persons (first and last name) can be longer. The supplement (c/o,
-    # P.O. box) has no field in a structured address.
+    # The supplement (c/o, P.O. box) has no field in a structured QR-bill address.
+    # The QR-bill renderer can fall back to a blank debtor for overlong addresses.
     return {
         "name": swiss_text(name)[:QR_BILL_MAX_NAME].strip(),
         "street": swiss_text(address.street),

@@ -167,6 +167,7 @@ const NARROW = 520;
 
 /** Net revenue per month of this year as bars, last year as a dashed line. */
 export function YearRevenueChart({
+  caption,
   currency,
   months,
   current,
@@ -176,6 +177,7 @@ export function YearRevenueChart({
   asTable,
 }: {
   readonly currency: string;
+  readonly caption: string;
   readonly months: readonly string[];
   readonly current: readonly (number | null)[];
   readonly previous: readonly number[];
@@ -209,7 +211,7 @@ export function YearRevenueChart({
     .join("");
   return (
     <figure className="flex flex-col gap-3">
-      <figcaption className="sr-only">{t("dashboard.revenueIn", { currency })}</figcaption>
+      <figcaption className="sr-only">{caption}</figcaption>
       {asTable ? null : (
         <div
           aria-hidden="true"

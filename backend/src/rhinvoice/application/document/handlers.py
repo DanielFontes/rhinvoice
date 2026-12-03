@@ -13,8 +13,10 @@ from rhinvoice.application.catalog.units import chosen_unit
 from rhinvoice.application.company.handlers import check_print_layout
 from rhinvoice.application.document.bad_debts import BadDebtYear, bad_debts_by_year
 from rhinvoice.application.document.ports import DocumentIndex
+from rhinvoice.application.document.removal import rewind_number
 from rhinvoice.application.errors import NotFoundError
-from rhinvoice.application.numbering.handlers import allocate_number
+from rhinvoice.application.numbering.handlers import allocate_number, fiscal_start_month
+from rhinvoice.application.supplier.handlers import link_cost
 from rhinvoice.application.tax.handlers import chosen_rate
 from rhinvoice.application.text.handlers import effective_notice
 from rhinvoice.domain.catalog.unit import LineUnit, known_unit
@@ -30,8 +32,11 @@ from rhinvoice.domain.document.attachment import (
 from rhinvoice.domain.document.document import (
     DisplayStatus,
     Document,
+    DocumentEvent,
+    DocumentStatus,
     DocumentType,
     DraftContent,
+    EventKind,
     FieldValue,
     IssuedLogo,
     IssueSnapshot,
@@ -77,8 +82,10 @@ if TYPE_CHECKING:
     from rhinvoice.domain.company.company import Company
     from rhinvoice.domain.customer.customer import Customer
     from rhinvoice.domain.document.calculation import Totals
+    from rhinvoice.domain.document.supplier_cost import SupplierCost, SupplierInvoicePayment
     from rhinvoice.domain.document.write_off import WriteOffReason
     from rhinvoice.domain.shared.clock import Clock
+    from rhinvoice.domain.numbering.sequence import NumberSequence
     from rhinvoice.domain.shared.language import Language
     from rhinvoice.domain.tax.tax_rate import FrozenRate, TaxRate
     from rhinvoice.domain.text.template import TextTemplate
@@ -338,6 +345,7 @@ class DocumentHandlers:
         document_type: DocumentType,
         draft: DraftInput,
         *,
+        supplier_cost: SupplierCost | None = None,
         kept_rates: Collection[UUID] = (),
         kept_units: Collection[UUID] = (),
     ) -> DocumentView:
@@ -364,7 +372,14 @@ class DocumentHandlers:
                 self.clock.now(),
                 override_reason=draft.override_reason,
             )
+            if supplier_cost is not None:
+                self._check_cost_invoice(document)
+                supplier_cost = link_cost(uow, document.id, supplier_cost)
+                events = supplier_cost.history_since(None, document.created_at)
+                document = replace(document, events=(*document.events, *events))
             view = self._save(uow, document, new=True)
+            if supplier_cost is not None:
+                uow.documents.save_cost(document.id, supplier_cost)
             uow.commit()
         return view
 
@@ -415,6 +430,7 @@ class DocumentHandlers:
     def update(self, document_id: UUID, draft: DraftInput) -> DocumentView:
         with self.uow() as uow:
             document = self._require(uow, document_id, for_update=True)
+            customer_changed = document.content.customer_id != draft.customer_id
             company = self._company(uow)
             customer = self._customer(uow, draft.customer_id)
             content = self._content(
@@ -429,15 +445,69 @@ class DocumentHandlers:
             document = document.edit(
                 content, self.clock.now(), override_reason=draft.override_reason
             )
-            view = self._save(uow, document, new=False)
+            view = self._save(uow, document, new=False, customer_changed=customer_changed)
             uow.commit()
         return view
 
     def delete(self, document_id: UUID) -> None:
         with self.uow() as uow:
-            self._require(uow, document_id, for_update=True).delete_check()
+            document = self._require(uow, document_id, for_update=True)
+            document.delete_check()
             uow.documents.delete(document_id)
+            if document.type is DocumentType.QUOTE:
+                self._archive_unused_customer(uow, document.content.customer_id)
             uow.commit()
+
+    def removal_check(self, document_id: UUID) -> str | None:
+        with self.uow() as uow:
+            document = self._require(uow, document_id)
+            try:
+                self._removal_plan(uow, document)
+            except ValidationError as error:
+                return error.code
+        return None
+
+    def delete_last(self, document_id: UUID) -> None:
+        with self.uow() as uow:
+            uow.documents.lock_for_removal()
+            document = self._require(uow, document_id, for_update=True)
+            removed, sequences = self._removal_plan(uow, document)
+            uow.documents.delete_numbered([item.id for item in removed])
+            if document.type is DocumentType.QUOTE:
+                self._archive_unused_customer(uow, document.content.customer_id)
+            for sequence in sequences:
+                uow.sequences.save(sequence)
+            uow.backups.request(BackupReason.DOCUMENT, self.clock.now())
+            uow.commit()
+
+    def _removal_plan(
+        self, uow: UnitOfWork, document: Document
+    ) -> tuple[list[Document], list[NumberSequence]]:
+        if document.type not in (DocumentType.INVOICE, DocumentType.QUOTE) or document.number is None:
+            raise ValidationError(
+                "document", "Only numbered invoices and quotes can be deleted.",
+                code="delete_not_numbered",
+            )
+        removed = [document]
+        if document.cancelled_by_id is not None:
+            cancellation = self._require(uow, document.cancelled_by_id)
+            if (
+                cancellation.type is not DocumentType.CANCELLATION
+                or cancellation.source_id != document.id
+            ):
+                raise ValidationError("document", "The cancellation link is inconsistent.")
+            removed.insert(0, cancellation)
+        stored = {item.kind: item for item in uow.sequences.list()}
+        start_month = fiscal_start_month(uow)
+        rewound = []
+        for item in removed:
+            sequence = stored.get(item.type.sequence)
+            if sequence is None or uow.documents.has_newer_numbered(item):
+                raise ValidationError(
+                    "document", "A newer document exists.", code="delete_not_last"
+                )
+            rewound.append(rewind_number(item, sequence, start_month))
+        return removed, rewound
 
     def duplicate(self, document_id: UUID) -> DocumentView:
         with self.uow() as uow:
@@ -474,6 +544,8 @@ class DocumentHandlers:
                     invoice.content, uow.text_templates.list(), invoice.content.language
                 ),
             )
+            if quote.status is DocumentStatus.SENT:
+                self._restore_customer(uow, quote.content.customer_id)
             quote = quote.mark_converted(invoice.id, self.clock.now())
             # The invoice first: the quote refers to it.
             view = self._save(uow, invoice, new=True)
@@ -492,10 +564,43 @@ class DocumentHandlers:
         return view
 
     def accept(self, quote_id: UUID) -> DocumentView:
-        return self._change(quote_id, lambda document: document.accept(self.clock.now()))
+        with self.uow() as uow:
+            quote = self._require(uow, quote_id, for_update=True).accept(self.clock.now())
+            self._restore_customer(uow, quote.content.customer_id)
+            view = self._save(uow, quote, new=False)
+            uow.commit()
+        return view
 
     def decline(self, quote_id: UUID) -> DocumentView:
-        return self._change(quote_id, lambda document: document.decline(self.clock.now()))
+        with self.uow() as uow:
+            quote = self._require(uow, quote_id, for_update=True).decline(self.clock.now())
+            view = self._save(uow, quote, new=False)
+            self._archive_unused_customer(uow, quote.content.customer_id)
+            uow.commit()
+        return view
+
+    def _archive_unused_customer(self, uow: UnitOfWork, customer_id: UUID) -> None:
+        # Serialise quote changes and new assignments for the same customer.
+        customer = uow.customers.get(customer_id, for_update=True)
+        if (
+            customer is not None
+            and customer.provisional
+            and not customer.archived
+            and not uow.documents.has_customer_business(customer_id, self.clock.today())
+        ):
+            uow.customers.update(customer.archive())
+
+    @staticmethod
+    def _restore_customer(
+        uow: UnitOfWork, customer_id: UUID, *, provisional_only: bool = False
+    ) -> None:
+        customer = uow.customers.get(customer_id, for_update=True)
+        if (
+            customer is not None
+            and customer.archived
+            and (not provisional_only or customer.provisional)
+        ):
+            uow.customers.update(customer.restore())
 
     def cancel(self, invoice_id: UUID) -> DocumentView:
         """Issue a cancellation invoice for an invoice and mark the invoice cancelled."""
@@ -621,6 +726,109 @@ class DocumentHandlers:
     def bad_debts(self) -> list[BadDebtYear]:
         with self.uow() as uow:
             return bad_debts_by_year(uow.documents.bad_debts())
+
+    @staticmethod
+    def _check_cost_invoice(document: Document) -> None:
+        if document.type is not DocumentType.INVOICE:
+            raise InvalidStateError("supplier costs belong to an invoice")
+
+    def costs_of(self, ids: Sequence[UUID]) -> dict[UUID, tuple[SupplierCost, str | None]]:
+        with self.uow() as uow:
+            return uow.documents.costs_of(ids)
+
+    def supplier_cost(self, document_id: UUID) -> tuple[SupplierCost, str | None] | None:
+        with self.uow() as uow:
+            self._check_cost_invoice(self._require(uow, document_id))
+            return uow.documents.costs_of([document_id]).get(document_id)
+
+    def set_supplier_cost(self, document_id: UUID, cost: SupplierCost | None) -> None:
+        with self.uow() as uow:
+            document = self._require(uow, document_id, for_update=True)
+            self._check_cost_invoice(document)
+            record = uow.documents.costs_of([document_id]).get(document_id)
+            previous = record[0] if record else None
+            now = self.clock.now()
+            if cost is None:
+                if previous is None:
+                    return
+                events = [DocumentEvent(now, EventKind.SUPPLIER_COST_REMOVED, previous.invoice_label)]
+                uow.documents.delete_cost(document_id)
+            else:
+                cost = link_cost(uow, document_id, cost)
+                events = cost.history_since(previous, now)
+                uow.documents.save_cost(document_id, cost)
+            if events:
+                self._save(uow, replace(document, events=(*document.events, *events)), new=False)
+            uow.commit()
+
+    def mark_supplier_costs_paid(
+        self, document_ids: Sequence[UUID], *, invoice: SupplierInvoicePayment | None = None
+    ) -> None:
+        if invoice is not None and len(document_ids) != 1:
+            raise ValidationError("document_ids", "enter supplier invoice details individually")
+        with self.uow() as uow:
+            for document_id in sorted(set(document_ids)):
+                document = self._require(uow, document_id, for_update=True)
+                self._check_cost_invoice(document)
+                record = uow.documents.costs_of([document_id]).get(document_id)
+                if record is None:
+                    raise InvalidStateError("supplier cost no longer exists")
+                previous = record[0]
+                actual, reference = previous.actual, previous.reference
+                if invoice is not None:
+                    if (
+                        previous.supplier_id != invoice.supplier_id
+                        or previous.currency != invoice.currency
+                        or actual not in (None, invoice.actual)
+                        or reference not in ("", invoice.reference)
+                    ):
+                        raise InvalidStateError("supplier invoice details have changed")
+                    actual, reference = invoice.actual, invoice.reference
+                if actual is None or not reference:
+                    raise InvalidStateError("supplier invoice number and actual cost required")
+                if previous.paid:
+                    continue
+                paid = replace(previous, paid=True, actual=actual, reference=reference)
+                uow.documents.save_cost(document_id, paid)
+                events = paid.history_since(previous, self.clock.now())
+                self._save(uow, replace(document, events=(*document.events, *events)), new=False)
+            uow.commit()
+
+    def supplier_receipt(self, document_id: UUID) -> tuple[str, bytes]:
+        with self.uow() as uow:
+            receipt = uow.documents.receipt(document_id)
+        if receipt is None:
+            raise NotFoundError("supplier receipt not found")
+        return receipt
+
+    def save_supplier_receipt(self, document_id: UUID, file_name: str, content: bytes) -> None:
+        if len(content) > MAX_ADDED_FILE_BYTES:
+            raise ValidationError("file", "the file is larger than 20 MB", code="file_too_large")
+        if file_name.lower().endswith(".xml") and content.strip():
+            # XML is kept as an opaque receipt and always downloaded as an attachment.
+            name = upload_name(file_name[:-4]).removesuffix(".pdf") + ".xml"
+        elif file_name.lower().endswith(".pdf") and content.startswith(b"%PDF-"):
+            name = upload_name(file_name)
+        else:
+            raise ValidationError("file", "choose a PDF or XML receipt")
+        with self.uow() as uow:
+            document = self._require(uow, document_id, for_update=True)
+            self._check_cost_invoice(document)
+            record = uow.documents.costs_of([document_id]).get(document_id)
+            if record is None:
+                raise InvalidStateError("save the supplier cost before adding its receipt")
+            previous_name = record[1]
+            if previous_name == name and uow.documents.receipt(document_id) == (name, content):
+                return
+            kind = (
+                EventKind.SUPPLIER_RECEIPT_ADDED
+                if previous_name is None
+                else EventKind.SUPPLIER_RECEIPT_REPLACED
+            )
+            event = DocumentEvent(self.clock.now(), kind, name)
+            uow.documents.save_receipt(document_id, name, content)
+            self._save(uow, replace(document, events=(*document.events, event)), new=False)
+            uow.commit()
 
     # --- Files of imported invoices and drafts --------------------------------------------
 
@@ -880,7 +1088,13 @@ class DocumentHandlers:
         """Save a changed document within another use case's unit of work."""
         return self._save(uow, document, new=False)
 
-    def _save(self, uow: UnitOfWork, document: Document, *, new: bool) -> DocumentView:
+    def _save(
+        self, uow: UnitOfWork, document: Document, *, new: bool, customer_changed: bool = False
+    ) -> DocumentView:
+        if document.is_draft and document.type is not DocumentType.CANCELLATION and (
+            new or customer_changed
+        ):
+            self._restore_customer(uow, document.content.customer_id, provisional_only=True)
         view = self._view(uow, document)
         index = build_index(document, view.totals, view.customer)
         if new:

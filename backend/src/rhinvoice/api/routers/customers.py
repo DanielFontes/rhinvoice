@@ -9,15 +9,15 @@ from rhinvoice.api.dependencies import ContainerDep, CurrentUser
 from rhinvoice.api.schemas import (
     ERROR_RESPONSES,
     PERCENT_PATTERN,
-    AddressSchema,
     ApiModel,
+    CustomerAddressSchema,
     SearchParams,
     plain_number,
     text,
 )
 from rhinvoice.application.customer.handlers import SaveCustomer
 from rhinvoice.application.customer.ports import CustomerQuery, CustomerSort
-from rhinvoice.domain.customer.customer import Customer, CustomerKind
+from rhinvoice.domain.customer.customer import MAX_NAME, Customer, CustomerKind
 from rhinvoice.domain.shared.email import EMAIL_PATTERN
 from rhinvoice.domain.shared.language import Language
 from rhinvoice.domain.shared.money import Currency
@@ -28,13 +28,13 @@ router = APIRouter(prefix="/api/customers", tags=["customers"], responses=ERROR_
 class CustomerRequest(ApiModel):
     kind: CustomerKind
     number: str = Field(default="", max_length=20, description="Empty: next number of the sequence")
-    company_name: str = text(70)
+    company_name: str = text(MAX_NAME)
     salutation: str = text(50)
-    first_name: str = text(50)
-    last_name: str = text(50)
-    contact_person: str = text(70)
-    address: AddressSchema
-    delivery_address: AddressSchema | None = None
+    first_name: str = text(MAX_NAME)
+    last_name: str = text(MAX_NAME)
+    contact_person: str = text(MAX_NAME)
+    address: CustomerAddressSchema
+    delivery_address: CustomerAddressSchema | None = None
     email: str | None = Field(default=None, max_length=254, pattern=EMAIL_PATTERN)
     phone: str = text(50)
     vat_number: str | None = Field(default=None, max_length=40)
@@ -52,6 +52,7 @@ class CustomerRequest(ApiModel):
     print_layout_id: UUID | None = None
     """The customer's print layout; none: the default."""
     note: str = text(4000)
+    provisional: bool | None = None
 
     def to_command(self) -> SaveCustomer:
         return SaveCustomer(
@@ -78,6 +79,7 @@ class CustomerRequest(ApiModel):
             if self.delivery_address is None
             else self.delivery_address.to_input(),
             note=self.note,
+            provisional=self.provisional,
         )
 
 
@@ -91,8 +93,8 @@ class CustomerResponse(ApiModel):
     first_name: str
     last_name: str
     contact_person: str
-    address: AddressSchema
-    delivery_address: AddressSchema | None
+    address: CustomerAddressSchema
+    delivery_address: CustomerAddressSchema | None
     email: str | None
     phone: str
     vat_number: str | None
@@ -106,6 +108,7 @@ class CustomerResponse(ApiModel):
     print_layout_id: UUID | None
     note: str
     archived: bool
+    provisional: bool = False
     created_at: datetime
 
     @classmethod
@@ -120,11 +123,11 @@ class CustomerResponse(ApiModel):
             first_name=customer.first_name,
             last_name=customer.last_name,
             contact_person=customer.contact_person,
-            address=AddressSchema.of(customer.address),
+            address=CustomerAddressSchema.of(customer.address),
             delivery_address=(
                 None
                 if customer.delivery_address is None
-                else AddressSchema.of(customer.delivery_address)
+                else CustomerAddressSchema.of(customer.delivery_address)
             ),
             email=None if customer.email is None else str(customer.email),
             phone=customer.phone,
@@ -139,6 +142,7 @@ class CustomerResponse(ApiModel):
             print_layout_id=customer.print_layout_id,
             note=customer.note,
             archived=customer.archived,
+            provisional=customer.provisional,
             created_at=customer.created_at,
         )
 
@@ -150,6 +154,7 @@ class CustomerPage(ApiModel):
 
 class CustomerSearch(SearchParams):
     sort: CustomerSort = CustomerSort.NUMBER
+    include_provisional: bool = True
 
 
 @router.get("")
@@ -162,6 +167,7 @@ def search_customers(
         CustomerQuery(
             search=params.q,
             include_archived=params.include_archived,
+            include_provisional=params.include_provisional,
             sort=params.sort,
             direction=params.direction,
             page=params.page_request(),

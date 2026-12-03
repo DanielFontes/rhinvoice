@@ -67,19 +67,19 @@ def test_address_is_normalised() -> None:
     [
         ("postal_code", {"postal_code": " "}, "postal_code is required"),
         ("city", {"city": ""}, "city is required"),
-        ("street", {"street": "x" * 71}, "street must be at most 70 characters long"),
+        ("street", {"street": "x" * 255}, "street must be at most 254 characters long"),
         (
             "house_number",
             {"house_number": "1" * 17},
             "house_number must be at most 16 characters long",
         ),
-        ("supplement", {"supplement": "x" * 71}, "supplement must be at most 70 characters long"),
+        ("supplement", {"supplement": "x" * 255}, "supplement must be at most 254 characters long"),
         (
             "postal_code",
             {"postal_code": "1" * 17},
             "postal_code must be at most 16 characters long",
         ),
-        ("city", {"city": "x" * 36}, "city must be at most 35 characters long"),
+        ("city", {"city": "x" * 255}, "city must be at most 254 characters long"),
     ],
 )
 def test_address_validation(field: str, kwargs: dict[str, str], message: str) -> None:

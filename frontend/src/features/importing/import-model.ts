@@ -169,6 +169,8 @@ export function fieldLabelKey(field: string): `import.field.${FieldKey}` | null 
 const PROBLEM_CODES = [
   "required",
   "invalid",
+  "invalid_text_characters",
+  "text_too_long",
   "invalid_amount",
   "invalid_number",
   "invalid_flag",

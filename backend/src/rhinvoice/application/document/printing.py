@@ -257,7 +257,11 @@ class PrintHandlers:
             customer = customers[0] if customers else sample_customer(company.country, now)
             draft = DraftInput(customer_id=customer.id, lines=(SAMPLE_LINE,))
             view = self.documents.preview(DocumentType.INVOICE, draft, customer=customer).view
-        return self.model(view)
+        model = self.model(view)
+        if company is not None and not view.document.is_draft:
+            # The issued invoice supplies sample content; preview today's brand colour.
+            return replace(model, company=replace(model.company, accent_hue=company.accent_hue))
+        return model
 
     def reminder(self, reminder_id: UUID) -> ReminderPrint:
         with self.uow() as uow:

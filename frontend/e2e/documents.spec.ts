@@ -138,6 +138,10 @@ test("create, issue, pay and cancel an invoice", async ({ page, isMobile }, test
   await confirm.getByRole("button", { name: "Ausstellen" }).click();
 
   await expect(page.getByText(/^Rechnung .+ ausgestellt\.$/)).toBeVisible();
+  await expect(page.getByRole("alertdialog", { includeHidden: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Rechnung (Entwurf)", includeHidden: true }),
+  ).toHaveCount(0);
   const heading = page.getByRole("heading", { level: 1, name: /^Rechnung \S+$/ });
   await expect(heading).toBeVisible();
   await expect(page.getByText("Ausgestellt", { exact: true }).first()).toBeVisible();

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from rhinvoice.application.numbering.ports import NumberSequenceRepository
     from rhinvoice.application.onboarding.ports import OnboardingRepository
     from rhinvoice.application.recurring.ports import RecurringRepository
+    from rhinvoice.application.supplier.handlers import SupplierRepository
     from rhinvoice.application.tax.ports import TaxRateRepository
     from rhinvoice.application.text.ports import LegalNoticeRepository, TextTemplateRepository
 
@@ -53,6 +54,9 @@ class UnitOfWork(Protocol):
 
     @property
     def articles(self) -> ArticleRepository: ...
+
+    @property
+    def suppliers(self) -> SupplierRepository: ...
 
     @property
     def units(self) -> UnitRepository: ...

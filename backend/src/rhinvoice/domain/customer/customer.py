@@ -21,8 +21,9 @@ if TYPE_CHECKING:
     from rhinvoice.domain.tax.vat_number import VatNumber
 
 MAX_NUMBER = 20
-MAX_NAME = 70
-MAX_SHORT = 50
+MAX_NAME = 254
+MAX_DISPLAY_NAME = 2 * MAX_NAME + 1
+MAX_SALUTATION = 50
 MAX_PHONE = 50
 MAX_GROUP = 50
 MAX_NOTE = 4000
@@ -69,6 +70,7 @@ class Customer:
     delivery_address: Address | None = None
     note: str = ""
     archived: bool = False
+    provisional: bool = False
 
     def __post_init__(self) -> None:
         self._set("number", clean_text(self.number, "number", max_length=MAX_NUMBER, required=True))
@@ -81,14 +83,16 @@ class Customer:
                 required=self.kind is CustomerKind.COMPANY,
             ),
         )
-        self._set("salutation", clean_text(self.salutation, "salutation", max_length=MAX_SHORT))
-        self._set("first_name", clean_text(self.first_name, "first_name", max_length=MAX_SHORT))
+        self._set(
+            "salutation", clean_text(self.salutation, "salutation", max_length=MAX_SALUTATION)
+        )
+        self._set("first_name", clean_text(self.first_name, "first_name", max_length=MAX_NAME))
         self._set(
             "last_name",
             clean_text(
                 self.last_name,
                 "last_name",
-                max_length=MAX_SHORT,
+                max_length=MAX_NAME,
                 required=self.kind is CustomerKind.PERSON,
             ),
         )

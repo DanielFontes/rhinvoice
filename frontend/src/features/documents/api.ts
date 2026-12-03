@@ -38,6 +38,9 @@ export interface DocumentListParams {
   readonly types: readonly DocumentType[];
   readonly statuses: readonly DisplayStatus[];
   readonly customerId?: string;
+  readonly supplierId?: number;
+  readonly supplierUnpaid?: boolean;
+  readonly supplierCurrency?: components["schemas"]["Currency"];
   readonly year?: number;
   readonly q: string;
   readonly sort: DocumentSort;
@@ -68,6 +71,9 @@ export function documentListQuery(params: DocumentListParams) {
               type: [...params.types],
               status: [...params.statuses],
               ...(params.customerId === undefined ? {} : { customer_id: params.customerId }),
+              ...(params.supplierId === undefined ? {} : { supplier_id: params.supplierId }),
+              ...(params.supplierUnpaid ? { supplier_unpaid: true } : {}),
+              ...(params.supplierCurrency ? { supplier_currency: params.supplierCurrency } : {}),
               ...(params.year === undefined ? {} : { year: params.year }),
               q: params.q,
               sort: params.sort,
@@ -90,12 +96,16 @@ export function documentQuery(id: string) {
   });
 }
 
-/** Customers and articles for the pickers in the editor (active ones only). */
-export function customerOptionsQuery(q: string) {
+/** Customers for the document pickers. */
+export function customerOptionsQuery(q: string, includeArchived = false) {
   return queryOptions({
-    queryKey: ["customers", "options", q],
+    queryKey: ["customers", "options", q, includeArchived],
     queryFn: () =>
-      unwrap(api.GET("/api/customers", { params: { query: { q, limit: 20, sort: "name" } } })),
+      unwrap(
+        api.GET("/api/customers", {
+          params: { query: { q, include_archived: includeArchived, limit: 20, sort: "name" } },
+        }),
+      ),
     placeholderData: keepPreviousData,
   });
 }
@@ -138,17 +148,29 @@ function useOnChanged() {
     void client.invalidateQueries({ queryKey: documentKeys.dashboard });
     void client.invalidateQueries({ queryKey: documentKeys.badDebts });
     void client.invalidateQueries({ queryKey: documentKeys.dunning });
+    void client.invalidateQueries({ queryKey: ["documents", "removal"] });
+    if (
+      document.status === "draft" ||
+      document.status === "accepted" ||
+      document.status === "declined"
+    ) {
+      void client.invalidateQueries({ queryKey: ["customers"] });
+    }
     // Issuing takes a number: the settings show the counter after it.
     void client.invalidateQueries({ queryKey: ["number-sequences"] });
   };
 }
 
 export function useCreateDocument() {
-  const onSuccess = useOnChanged();
+  const client = useQueryClient();
+  const onChanged = useOnChanged();
   return useIdempotentMutation({
     mutationFn: (body: CreateRequest, { headers }) =>
       unwrap(api.POST("/api/documents", { body, headers })),
-    onSuccess,
+    onSuccess: (document, body) => {
+      onChanged(document);
+      if (body.supplier_cost) void client.invalidateQueries({ queryKey: ["suppliers", "totals"] });
+    },
   });
 }
 
@@ -163,14 +185,36 @@ export function useUpdateDocument(id: string) {
   });
 }
 
-export function useDeleteDocument() {
+export function removalQuery(id: string) {
+  return queryOptions({
+    queryKey: ["documents", "removal", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/documents/{document_id}/removal", { params: { path: { document_id: id } } }),
+      ),
+  });
+}
+
+export function useDeleteDocument(number?: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      unwrap(api.DELETE("/api/documents/{document_id}", { params: { path: { document_id: id } } })),
+      number === undefined
+        ? unwrap(
+            api.DELETE("/api/documents/{document_id}", { params: { path: { document_id: id } } }),
+          )
+        : unwrap(
+            api.POST("/api/documents/{document_id}/remove-last", {
+              params: { path: { document_id: id } },
+              body: { number, confirmed: true },
+            }),
+          ),
     onSuccess: (_result, id) => {
       client.removeQueries({ queryKey: documentKeys.detail(id) });
+      void client.invalidateQueries({ queryKey: documentKeys.dashboard });
+      void client.invalidateQueries({ queryKey: ["suppliers", "totals"] });
       void client.invalidateQueries({ queryKey: documentKeys.lists });
+      void client.invalidateQueries();
     },
   });
 }
@@ -309,6 +353,22 @@ export function useMarkPaidMany() {
     },
     onSettled: (_result, _error, ids) => {
       onChanged(ids);
+    },
+  });
+}
+
+export type PaySupplierCosts = components["schemas"]["PaySupplierCostsRequest"];
+
+export function useMarkSupplierCostsPaid() {
+  const client = useQueryClient();
+  const onChanged = useOnManyChanged();
+  return useIdempotentMutation({
+    mutationFn: (body: PaySupplierCosts, { headers }) =>
+      unwrap(api.POST("/api/documents/mark-supplier-costs-paid", { body, headers })),
+    onSettled: (_result, _error, { document_ids: ids }) => {
+      onChanged(ids);
+      void client.invalidateQueries({ queryKey: ["suppliers", "totals"] });
+      for (const id of ids) void client.invalidateQueries({ queryKey: ["supplier-cost", id] });
     },
   });
 }

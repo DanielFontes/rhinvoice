@@ -1,4 +1,5 @@
 import {
+  ContactRoundIcon,
   FileTextIcon,
   LayoutDashboardIcon,
   PackageIcon,
@@ -11,7 +12,8 @@ import {
 import type { MessageKey } from "@/lib/i18n";
 
 export interface NavItem {
-  readonly to: "/" | "/invoices" | "/quotes" | "/customers" | "/articles" | "/settings";
+  readonly to:
+    "/" | "/invoices" | "/quotes" | "/customers" | "/suppliers" | "/articles" | "/settings";
   readonly label: MessageKey;
   readonly icon: LucideIcon;
   /** Second key of the "G then X" navigation shortcut. */
@@ -25,6 +27,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { to: "/invoices", label: "nav.invoices", icon: ReceiptIcon, goKey: "i" },
   { to: "/quotes", label: "nav.quotes", icon: FileTextIcon, goKey: "q", goAliases: ["o"] },
   { to: "/customers", label: "nav.customers", icon: UsersIcon, goKey: "c" },
+  { to: "/suppliers", label: "nav.suppliers", icon: ContactRoundIcon, goKey: "u" },
   { to: "/articles", label: "nav.articles", icon: PackageIcon, goKey: "a" },
 ];
 

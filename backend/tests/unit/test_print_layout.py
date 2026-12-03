@@ -378,6 +378,23 @@ def test_the_preview_shows_the_latest_invoice(store: Store) -> None:
     assert created.document.id in store.documents
 
 
+def test_modern_layout_samples_use_the_current_company_colour(store: Store) -> None:
+    printing = printing_for(store)
+    assert store.company is not None
+    original_hue = store.company.accent_hue
+    created = printing.documents.create(DocumentType.INVOICE, draft())
+    issued = printing.documents.issue(created.document.id).document
+    store.company = replace(store.company, accent_hue=(original_hue + 90) % 360)
+
+    accent = f"--accent: oklch(0.46 0.12 {store.company.accent_hue});"
+    assert accent in printing.layout_preview_html(PrintLayout())
+    pdf = SamplePdf()
+    replace(printing, pdf_renderer=pdf).layout_sample_pdf(PrintLayout())
+    assert accent in printing.renderer.html(pdf.models[-1])
+    assert accent in printing.preview_html(DocumentType.INVOICE, draft())
+    assert f"--accent: oklch(0.46 0.12 {original_hue});" in printing.html(issued.id)
+
+
 def test_the_preview_without_invoices_uses_a_sample(store: Store) -> None:
     html = printing_for(store).layout_preview_html(PrintLayout())
     assert "Beratung" in html

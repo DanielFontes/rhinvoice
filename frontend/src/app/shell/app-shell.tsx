@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { EditorSheetsProvider } from "@/app/editor-sheets";
 import { AboutDialog } from "@/app/shell/about-dialog";
 import { CommandPalette } from "@/app/shell/command-palette";
+import { ToastAnchor } from "@/app/shell/toast-anchor";
 import { DemoBanner } from "@/app/shell/demo-banner";
 import { ALL_NAV, PRIMARY_NAV, SECONDARY_NAV, type NavItem } from "@/app/shell/navigation";
 import { ShortcutsDialog } from "@/app/shell/shortcuts-dialog";
@@ -266,7 +267,9 @@ export function AppShell({ user }: { readonly user: User }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoBanner />
+        <div>
+          <DemoBanner />
+        </div>
         <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur md:px-6">
           <Button
             variant="ghost"
@@ -293,7 +296,8 @@ export function AppShell({ user }: { readonly user: User }) {
               <Kbd>K</Kbd>
             </span>
           </button>
-          <div className="ml-auto flex items-center gap-1">
+          <ToastAnchor />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             <LanguageToggle />
             <ThemeToggle />
             <Button

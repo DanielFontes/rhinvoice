@@ -25,6 +25,8 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { fieldValues } from "@/lib/info-block";
 
+import { SupplierCostCard } from "@/features/documents/supplier-cost";
+
 interface DocumentViewProps {
   readonly document: DocumentDetail;
   readonly taxName: string;
@@ -211,6 +213,9 @@ export function DocumentView({ document, taxName, onRemovePayment }: DocumentVie
             )}
           </Card>
         )}
+        {document.type === "invoice" ? (
+          <SupplierCostCard id={document.id} currency={document.currency} />
+        ) : null}
       </div>
 
       <aside className="flex flex-col gap-6 xl:sticky xl:top-20 xl:self-start">
@@ -447,6 +452,20 @@ function EventDetail({
   const { t, locale } = useI18n();
   // The converted invoice is linked above the document (it may be deleted again).
   if (detail === "" || kind === "converted") return null;
+  if (
+    kind === "supplier_estimated" ||
+    kind === "supplier_invoice_recorded" ||
+    kind === "supplier_invoice_changed"
+  ) {
+    const amount = /^(\d+\.\d{2}) ([A-Z]{3})\n(.+)$/su.exec(detail);
+    if (amount?.[1] && amount[2]) {
+      return (
+        <span className="text-muted-foreground">
+          {amount[3]} · {formatMoney(amount[1], amount[2], locale)}
+        </span>
+      );
+    }
+  }
   const writtenOff = kind === "written_off" ? parseWriteOffEvent(detail) : null;
   if (writtenOff !== null) {
     return (

@@ -1,6 +1,7 @@
 import logging
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Self
 from urllib.parse import quote
 from uuid import UUID
@@ -15,8 +16,8 @@ from rhinvoice.api.schemas import (
     DECIMAL_PATTERN,
     ERROR_RESPONSES,
     PERCENT_PATTERN,
-    AddressSchema,
     ApiModel,
+    CustomerAddressSchema,
     FieldValues,
     ListParams,
     field_values,
@@ -55,8 +56,10 @@ from rhinvoice.domain.document.document import (
     EventKind,
 )
 from rhinvoice.domain.document.lines import DiscountKind, InTotal, LineKind, PriceMode
+from rhinvoice.domain.document.supplier_cost import SupplierCost, SupplierInvoicePayment
 from rhinvoice.domain.document.write_off import WriteOffReason, tax_share
 from rhinvoice.domain.shared.language import Language
+from rhinvoice.domain.shared.errors import ValidationError
 from rhinvoice.domain.shared.money import Currency, Money
 from rhinvoice.domain.tax.category import TaxCategory
 from rhinvoice.domain.tax.supply import Supply
@@ -171,7 +174,48 @@ class DraftRequest(ApiModel):
         )
 
 
+class SupplierCostRequest(ApiModel):
+    supplier_id: int | None = Field(default=None, gt=0)
+    supplier: str = text(200, required=True)
+    currency: Currency
+    expected: str = Field(pattern=AMOUNT_PATTERN)
+    actual: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
+    reference: str = text(100)
+    reconciled: bool = False
+    paid: bool = False
+
+    def to_cost(self) -> SupplierCost:
+        return SupplierCost(
+            self.supplier, self.currency, Decimal(self.expected),
+            None if self.actual is None else Decimal(self.actual),
+            self.reference, self.reconciled, self.paid, supplier_id=self.supplier_id,
+        )
+
+
+class SupplierCostResponse(ApiModel):
+    supplier_id: int | None
+    supplier: str
+    currency: Currency
+    expected: str
+    actual: str | None
+    reference: str
+    reconciled: bool
+    paid: bool
+    variance: str | None
+    file_name: str | None
+
+    @classmethod
+    def of(cls, cost: SupplierCost, file_name: str | None) -> Self:
+        return cls(
+            supplier_id=cost.supplier_id, supplier=cost.supplier, currency=cost.currency, expected=f"{cost.expected:.2f}",
+            actual=None if cost.actual is None else f"{cost.actual:.2f}",
+            reference=cost.reference, reconciled=cost.reconciled, paid=cost.paid,
+            variance=None if cost.variance is None else f"{cost.variance:.2f}", file_name=file_name,
+        )
+
+
 class CreateRequest(DraftRequest):
+    supplier_cost: SupplierCostRequest | None = None
     type: DocumentType = Field(json_schema_extra={"enum": ["quote", "invoice"]})
 
 
@@ -201,8 +245,22 @@ class WriteOffRequest(ApiModel):
 MAX_BULK = 100
 
 
-class BulkMarkPaidRequest(ApiModel):
+class SelectedInvoicesRequest(ApiModel):
     document_ids: list[UUID] = Field(min_length=1, max_length=MAX_BULK)
+
+
+class SupplierInvoicePaymentDetails(ApiModel):
+    supplier_id: int
+    currency: Currency
+    actual: str = Field(pattern=AMOUNT_PATTERN)
+    reference: str = text(100, required=True)
+
+
+class PaySupplierCostsRequest(SelectedInvoicesRequest):
+    invoice: SupplierInvoicePaymentDetails | None = None
+
+
+class BulkMarkPaidRequest(SelectedInvoicesRequest):
     paid_on: date | None = None
     """None: today in the installation's time zone."""
 
@@ -333,7 +391,7 @@ class RecipientResponse(ApiModel):
 
     name: str
     contact_person: str
-    address: AddressSchema
+    address: CustomerAddressSchema
     vat_number: str | None
 
 
@@ -423,7 +481,7 @@ class DocumentResponse(ApiModel):
                 else RecipientResponse(
                     name=party.display_name,
                     contact_person=party.contact_person,
-                    address=AddressSchema.of(party.address),
+                    address=CustomerAddressSchema.of(party.address),
                     vat_number=None if party.vat_number is None else str(party.vat_number),
                 )
             ),
@@ -635,6 +693,9 @@ class StatusCountResponse(ApiModel):
 
 
 class DocumentPage(ApiModel):
+    supplier_unpaid_count: int
+    supplier_costs: dict[UUID, SupplierCostResponse] = Field(default_factory=dict)
+    """Internal costs of the invoices on this page."""
     items: list[SummaryResponse]
     total: int
     totals: list[CurrencyTotalsResponse]
@@ -645,9 +706,13 @@ class DocumentPage(ApiModel):
     """Years with documents of the selected types, newest first."""
 
     @classmethod
-    def of(cls, items: list[SummaryResponse], total: int, facets: DocumentFacets) -> Self:
+    def of(
+        cls, items: list[SummaryResponse], total: int, facets: DocumentFacets,
+        costs: dict[UUID, tuple[SupplierCost, str | None]],
+    ) -> Self:
         return cls(
             items=items,
+            supplier_costs={key: SupplierCostResponse.of(*record) for key, record in costs.items()},
             total=total,
             totals=[
                 CurrencyTotalsResponse(
@@ -663,6 +728,7 @@ class DocumentPage(ApiModel):
                 for status, count in sorted(facets.status_counts.items())
             ],
             years=facets.years,
+            supplier_unpaid_count=facets.supplier_unpaid_count,
         )
 
 
@@ -703,6 +769,9 @@ class DocumentSearch(ListParams):
         default_factory=list[DisplayStatus], max_length=len(DisplayStatus)
     )
     customer_id: UUID | None = None
+    supplier_id: int | None = Field(default=None, ge=1)
+    supplier_unpaid: bool = False
+    supplier_currency: Currency | None = None
     year: int | None = Field(default=None, ge=1900, le=9999)
     sort: DocumentSort = DocumentSort.CREATED_AT
 
@@ -720,6 +789,7 @@ class RevenueResponse(ApiModel):
     month: date
     currency: Currency
     net: str
+    after_supplier_costs: str
 
 
 class ActivityResponse(ApiModel):
@@ -769,6 +839,10 @@ class YearToDateResponse(ApiModel):
     """Net revenue from 1 January to today."""
     previous: str
     """Last year up to the same day."""
+    supplier_costs: str
+    estimated_supplier_costs: str
+    """Part of supplier_costs still based on estimates."""
+    after_supplier_costs: str
 
 
 class DaysToPayResponse(ApiModel):
@@ -777,7 +851,15 @@ class DaysToPayResponse(ApiModel):
     """Average days from issuing to the last payment over the last year."""
 
 
+class OpenSupplierCostsResponse(ApiModel):
+    currency: Currency
+    count: int
+    total: str
+    estimated: str
+
+
 class DashboardResponse(ApiModel):
+    open_supplier_costs: list[OpenSupplierCostsResponse]
     today: date
     """In the installation's time zone."""
     currency: Currency | None
@@ -799,6 +881,11 @@ class DashboardResponse(ApiModel):
     @classmethod
     def of(cls, dashboard: Dashboard) -> Self:
         return cls(
+            open_supplier_costs=[
+                OpenSupplierCostsResponse(currency=row.currency, count=row.count,
+                                          total=f"{row.total:.2f}", estimated=f"{row.estimated:.2f}")
+                for row in dashboard.open_supplier_costs
+            ],
             figures=[
                 FiguresResponse(
                     currency=figure.currency,
@@ -811,7 +898,12 @@ class DashboardResponse(ApiModel):
                 for figure in dashboard.figures
             ],
             revenue=[
-                RevenueResponse(month=item.month, currency=item.currency, net=amount(item.net))
+                RevenueResponse(
+                    month=item.month,
+                    currency=item.currency,
+                    net=amount(item.net),
+                    after_supplier_costs=f"{item.net.amount - item.supplier_costs:.2f}",
+                )
                 for item in dashboard.revenue
             ],
             recent=[
@@ -865,6 +957,9 @@ class DashboardResponse(ApiModel):
                     currency=item.currency,
                     current=amount(item.current),
                     previous=amount(item.previous),
+                    supplier_costs=f"{item.costs.total:.2f}",
+                    estimated_supplier_costs=f"{item.costs.estimated:.2f}",
+                    after_supplier_costs=f"{item.current.amount - item.costs.total:.2f}",
                 )
                 for item in dashboard.year_to_date
             ],
@@ -885,6 +980,9 @@ def search_documents(
         types=frozenset(params.type),
         statuses=frozenset(params.status),
         customer_id=params.customer_id,
+        supplier_id=params.supplier_id,
+        supplier_unpaid=params.supplier_unpaid,
+        supplier_currency=params.supplier_currency,
         year=params.year,
         zone=container.settings.zone,
         search=params.q,
@@ -897,6 +995,7 @@ def search_documents(
         [SummaryResponse.of(item) for item in page.items],
         page.total,
         container.documents.facets(query),
+        container.documents.costs_of([item.id for item in page.items if item.type is DocumentType.INVOICE]),
     )
 
 
@@ -904,7 +1003,8 @@ def search_documents(
 def create_document(
     body: CreateRequest, _user: CurrentUser, container: ContainerDep
 ) -> DocumentResponse:
-    return DocumentResponse.of(container.documents.create(body.type, body.to_input()))
+    cost = None if body.supplier_cost is None else body.supplier_cost.to_cost()
+    return DocumentResponse.of(container.documents.create(body.type, body.to_input(), supplier_cost=cost))
 
 
 @router.post("/documents/preview")
@@ -990,6 +1090,42 @@ def document_pdf(
     if file.sha256 is not None:
         headers["ETag"] = f'"{file.sha256}"'
     return Response(content=file.content, media_type="application/pdf", headers=headers)
+
+
+@router.get("/documents/{document_id}/supplier-cost")
+def get_supplier_cost(
+    document_id: UUID, _user: CurrentUser, container: ContainerDep
+) -> SupplierCostResponse | None:
+    found = container.documents.supplier_cost(document_id)
+    return None if found is None else SupplierCostResponse.of(*found)
+
+
+@router.put("/documents/{document_id}/supplier-cost", status_code=204)
+def set_supplier_cost(
+    document_id: UUID, body: SupplierCostRequest, _user: CurrentUser, container: ContainerDep
+) -> None:
+    container.documents.set_supplier_cost(document_id, body.to_cost())
+
+
+@router.delete("/documents/{document_id}/supplier-cost", status_code=204)
+def delete_supplier_cost(document_id: UUID, _user: CurrentUser, container: ContainerDep) -> None:
+    container.documents.set_supplier_cost(document_id, None)
+
+
+@router.put("/documents/{document_id}/supplier-cost/files", status_code=204, dependencies=[NOT_IN_DEMO])
+def save_supplier_receipt(
+    document_id: UUID, file: Annotated[UploadFile, File()], _user: CurrentUser, container: ContainerDep
+) -> None:
+    container.documents.save_supplier_receipt(document_id, file.filename or "", file.file.read(MAX_ADDED_FILE_BYTES + 1))
+
+
+@router.get("/documents/{document_id}/supplier-cost/files", response_class=Response)
+def download_supplier_receipt(document_id: UUID, _user: CurrentUser, container: ContainerDep) -> Response:
+    name, content = container.documents.supplier_receipt(document_id)
+    return Response(
+        content=content, media_type="application/octet-stream",
+        headers={"Content-Disposition": file_disposition(name, download=True), "Cache-Control": "no-store"},
+    )
 
 
 @router.get("/documents/{document_id}/attachments")
@@ -1101,8 +1237,34 @@ def update_document(
 
 @router.delete("/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(document_id: UUID, _user: CurrentUser, container: ContainerDep) -> None:
-    """Delete a draft. Issued documents are never deleted (409)."""
+    """Delete a draft. Numbered documents use the explicit remove-last endpoint."""
     container.documents.delete(document_id)
+
+
+class RemovalCheck(ApiModel):
+    allowed: bool
+    reason: str | None
+
+
+class ConfirmRemoval(ApiModel):
+    number: str
+    confirmed: bool
+
+
+@router.get("/documents/{document_id}/removal")
+def check_removal(document_id: UUID, _user: CurrentUser, container: ContainerDep) -> RemovalCheck:
+    reason = container.documents.removal_check(document_id)
+    return RemovalCheck(allowed=reason is None, reason=reason)
+
+
+@router.post("/documents/{document_id}/remove-last", status_code=204)
+def remove_last_document(
+    document_id: UUID, body: ConfirmRemoval, _user: CurrentUser, container: ContainerDep
+) -> None:
+    view = container.documents.get(document_id)
+    if not body.confirmed or body.number != view.document.number:
+        raise ValidationError("number", "Confirm the number of the document being deleted.")
+    container.documents.delete_last(document_id)
 
 
 @router.post("/documents/{document_id}/issue")
@@ -1197,6 +1359,19 @@ def mark_paid(
 ) -> DocumentResponse:
     """Record a payment of the whole open amount."""
     return DocumentResponse.of(container.documents.mark_paid(document_id, body.paid_on))
+
+
+@router.post("/documents/mark-supplier-costs-paid", status_code=status.HTTP_204_NO_CONTENT)
+def mark_supplier_costs_paid(
+    body: PaySupplierCostsRequest, _user: CurrentUser, container: ContainerDep
+) -> None:
+    invoice = body.invoice
+    container.documents.mark_supplier_costs_paid(
+        body.document_ids,
+        invoice=None if invoice is None else SupplierInvoicePayment(
+            invoice.supplier_id, invoice.currency, Decimal(invoice.actual), invoice.reference.strip()
+        ),
+    )
 
 
 @router.post("/documents/mark-paid")

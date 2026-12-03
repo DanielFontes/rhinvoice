@@ -39,11 +39,15 @@ import { useDocumentTitle } from "@/components/use-document-title";
 import {
   documentListQuery,
   useMarkPaidMany,
+  useMarkSupplierCostsPaid,
   useRemovePayments,
   type DocumentPage,
+  type PaySupplierCosts,
   type DocumentSort,
   type DocumentSummary,
 } from "@/features/documents/api";
+import type { SupplierCost } from "@/features/documents/supplier-cost-model";
+import { SupplierPaymentDialog } from "@/features/documents/supplier-cost";
 import { BadDebtsCard } from "@/features/documents/bad-debts-card";
 import { CustomerPicker } from "@/features/documents/customer-picker";
 import { ExportDialog } from "@/features/documents/export-dialog";
@@ -93,6 +97,9 @@ export function DocumentListPage({ kind, search, onSearchChange }: DocumentListP
   const query = useQuery(
     documentListQuery({
       ...filter,
+      ...(filter.supplierUnpaid && search.supplierCurrency !== "all"
+        ? { supplierCurrency: search.supplierCurrency }
+        : {}),
       q: search.q,
       ...(search.year === "all" ? {} : { year: search.year }),
       ...(search.customer === "" ? {} : { customerId: search.customer }),
@@ -113,6 +120,9 @@ export function DocumentListPage({ kind, search, onSearchChange }: DocumentListP
   };
 
   const markPaid = useMarkPaidMany();
+  const markCostsPaid = useMarkSupplierCostsPaid();
+  const [editPayment, setEditPayment] = useState<{ id: string; cost: SupplierCost } | null>(null);
+  const selectedRows = data?.items.filter((row) => selected.has(row.id)) ?? [];
   const removePayments = useRemovePayments();
   const fail = (caught: unknown, paying: readonly DocumentSummary[] = []) => {
     // The server names the invoice that stopped a bulk payment.
@@ -152,6 +162,18 @@ export function DocumentListPage({ kind, search, onSearchChange }: DocumentListP
         (caught: unknown) => {
           fail(caught, documents);
         },
+      ),
+    );
+
+  const payCosts = (body: PaySupplierCosts) =>
+    paying.run(() =>
+      markCostsPaid.mutateAsync(body).then(
+        () => {
+          setEditPayment(null);
+          select(NO_SELECTION);
+          toast.success(t("event.supplier_paid"));
+        },
+        (error: unknown) => fail(error),
       ),
     );
 
@@ -269,6 +291,7 @@ export function DocumentListPage({ kind, search, onSearchChange }: DocumentListP
             kind={kind}
             search={search}
             items={data.items}
+            costs={data.supplier_costs}
             selected={selected}
             onSelect={select}
             onPay={pay}
@@ -291,9 +314,39 @@ export function DocumentListPage({ kind, search, onSearchChange }: DocumentListP
         <BadDebtsCard year={search.year} />
       ) : null}
 
-      {selected.size > 0 ? (
+      {editPayment ? (
+        <SupplierPaymentDialog
+          key={editPayment.id}
+          cost={editPayment.cost}
+          busy={paying.busy}
+          close={() => setEditPayment(null)}
+          onPay={(actual, reference) => {
+            if (editPayment.cost.supplier_id !== null)
+              void payCosts({
+                document_ids: [editPayment.id],
+                invoice: {
+                  actual,
+                  reference,
+                  currency: editPayment.cost.currency,
+                  supplier_id: editPayment.cost.supplier_id,
+                },
+              });
+          }}
+        />
+      ) : null}
+      {selectedRows.length > 0 ? (
         <SelectionBar
-          selected={[...selected.values()]}
+          selected={selectedRows}
+          costs={data?.supplier_costs}
+          onPayCosts={(rows) => {
+            const first = rows[0];
+            const cost = first && data?.supplier_costs?.[first.id];
+            if (rows.length === 1 && first && cost && (cost.actual === null || !cost.reference)) {
+              setEditPayment({ id: first.id, cost });
+              return;
+            }
+            void payCosts({ document_ids: rows.map((row) => row.id) });
+          }}
           paying={paying.busy}
           onPay={pay}
           onClear={() => {
@@ -364,6 +417,24 @@ function Filters({ kind, search, term, onTermChange, data, onSearchChange }: Fil
             ))}
           </NativeSelect>
         </div>
+        {search.view === "supplier_unpaid" && (
+          <NativeSelect
+            aria-label={t("dashboard.currency")}
+            className="md:w-48"
+            value={search.supplierCurrency}
+            onChange={(event) => {
+              const value = event.target.value;
+              onSearchChange({
+                supplierCurrency: value === "CHF" || value === "EUR" ? value : "all",
+                page: 1,
+              });
+            }}
+          >
+            <option value="all">{t("documents.allCurrencies")}</option>
+            <option value="EUR">EUR</option>
+            <option value="CHF">CHF</option>
+          </NativeSelect>
+        )}
         <div className="flex w-full items-center gap-1 md:w-72">
           <Label htmlFor={`${id}-customer`} className="sr-only">
             {t("documents.customerFilter")}
@@ -372,6 +443,7 @@ function Filters({ kind, search, term, onTermChange, data, onSearchChange }: Fil
             <CustomerPicker
               id={`${id}-customer`}
               value={search.customer}
+              includeArchived={kind === "quote"}
               placeholder={t("documents.allCustomers")}
               onChange={(customer) => {
                 onSearchChange({ customer: customer.id, page: 1 });
@@ -396,7 +468,9 @@ function Filters({ kind, search, term, onTermChange, data, onSearchChange }: Fil
         <div role="group" aria-label={t("documents.views")} className="flex flex-wrap gap-1.5">
           {VIEWS[kind].map((view) => {
             const count =
-              data === undefined ? undefined : viewCount(kind, view, data.status_counts);
+              data === undefined
+                ? undefined
+                : viewCount(kind, view, data.status_counts, data.supplier_unpaid_count);
             const active = search.view === view;
             return (
               <Button
@@ -436,6 +510,7 @@ interface DocumentTableProps {
   readonly kind: ListKind;
   readonly search: DocumentListSearch;
   readonly items: readonly DocumentSummary[];
+  readonly costs: DocumentPage["supplier_costs"];
   readonly selected: ReadonlyMap<string, DocumentSummary>;
   readonly onSelect: (items: ReadonlyMap<string, DocumentSummary>) => void;
   readonly onPay: (documents: readonly DocumentSummary[]) => Promise<unknown>;
@@ -447,6 +522,7 @@ function DocumentTable({
   kind,
   search,
   items,
+  costs,
   selected,
   onSelect,
   onPay,
@@ -455,8 +531,8 @@ function DocumentTable({
 }: DocumentTableProps) {
   const { t, locale } = useI18n();
   const invoices = kind === "invoice";
-  const payable = items.filter(isPayable);
-  const allSelected = payable.length > 0 && payable.every((item) => selected.has(item.id));
+  const selectable = items.filter((item) => isPayable(item) || costs?.[item.id]?.paid === false);
+  const allSelected = selectable.length > 0 && selectable.every((item) => selected.has(item.id));
 
   const toggle = (item: DocumentSummary, checked: boolean) => {
     const next = new Map(selected);
@@ -482,14 +558,14 @@ function DocumentTable({
       <TableHeader>
         <TableRow>
           {invoices ? (
-            <TableHead className="hidden w-10 pr-0 sm:table-cell">
+            <TableHead className="w-10 pr-0">
               <SelectBox
                 label={t("documents.selectAllPayable")}
                 checked={allSelected}
-                disabled={payable.length === 0}
+                disabled={paying || selectable.length === 0}
                 onChange={(checked) => {
                   const next = new Map(selected);
-                  for (const item of payable) {
+                  for (const item of selectable) {
                     if (checked) next.set(item.id, item);
                     else next.delete(item.id);
                   }
@@ -519,6 +595,7 @@ function DocumentTable({
       </TableHeader>
       <TableBody>
         {items.map((item) => {
+          const cost = costs?.[item.id];
           const cancelled = item.display_status === "cancelled";
           const label = item.number ?? t("status.draft");
           const canPay = isPayable(item);
@@ -545,11 +622,12 @@ function DocumentTable({
               )}
             >
               {invoices ? (
-                <TableCell className="relative z-10 hidden pr-0 sm:table-cell">
-                  {canPay ? (
+                <TableCell className="relative z-10 pr-0">
+                  {canPay || cost?.paid === false || selected.has(item.id) ? (
                     <SelectBox
                       label={t("documents.selectDocument", { number: label })}
                       checked={selected.has(item.id)}
+                      disabled={paying}
                       onChange={(checked) => {
                         toggle(item, checked);
                       }}
@@ -609,6 +687,22 @@ function DocumentTable({
                 )}
               >
                 {formatMoney(item.total, item.currency, locale)}
+                {cost ? (
+                  <span className="block text-xs font-normal whitespace-normal text-muted-foreground">
+                    {t(cost.actual === null ? "cost.estimateLine" : "cost.actualLine", {
+                      amount: formatMoney(cost.actual ?? cost.expected, cost.currency, locale),
+                    })}
+                    {" · "}
+                    {t(
+                      cost.actual === null
+                        ? "cost.awaiting"
+                        : cost.reconciled
+                          ? "cost.reconciled"
+                          : "cost.unchecked",
+                    )}
+                    {cost.paid ? " · " + t("cost.paid") : ""}
+                  </span>
+                ) : null}
                 {item.display_status === "partially_paid" ||
                 (item.display_status === "overdue" && item.open_amount !== item.total) ? (
                   <span className="block text-xs font-normal text-muted-foreground">
@@ -691,15 +785,26 @@ function Totals({ kind, data }: { readonly kind: ListKind; readonly data: Docume
 }
 
 interface SelectionBarProps {
+  readonly costs: DocumentPage["supplier_costs"];
+  readonly onPayCosts: (rows: readonly DocumentSummary[]) => void;
   readonly selected: readonly DocumentSummary[];
   readonly paying: boolean;
   readonly onPay: (documents: readonly DocumentSummary[]) => Promise<unknown>;
   readonly onClear: () => void;
 }
 
-function SelectionBar({ selected, paying, onPay, onClear }: SelectionBarProps) {
+function SelectionBar({ selected, costs, paying, onPay, onPayCosts, onClear }: SelectionBarProps) {
   const { t, locale } = useI18n();
-  const currencies = [...new Set(selected.map((item) => item.currency))].sort();
+  const payable = selected.filter(isPayable);
+  const supplierRows = selected.filter((row) => {
+    const cost = costs?.[row.id];
+    return (
+      cost &&
+      !cost.paid &&
+      (selected.length === 1 || (cost.actual !== null && cost.reference !== ""))
+    );
+  });
+  const currencies = [...new Set(payable.map((item) => item.currency))].sort();
   return (
     <section
       aria-label={t("documents.selection")}
@@ -709,12 +814,12 @@ function SelectionBar({ selected, paying, onPay, onClear }: SelectionBarProps) {
         <span className="font-semibold">
           {t("documents.selectedCount", { count: selected.length })}
         </span>
-        {" · "}
+        {currencies.length ? " · " : ""}
         {currencies
           .map((currency) =>
             formatMoney(
               addDecimals(
-                selected
+                payable
                   .filter((item) => item.currency === currency)
                   .map((item) => item.open_amount),
               ),
@@ -724,16 +829,31 @@ function SelectionBar({ selected, paying, onPay, onClear }: SelectionBarProps) {
           )
           .join(" + ")}
       </p>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <Button
           size="sm"
-          disabled={paying}
+          disabled={paying || payable.length === 0}
           className="bg-background text-foreground hover:bg-background/90"
-          onClick={() => onPay(selected)}
+          onClick={() => onPay(payable)}
         >
           <CheckIcon aria-hidden="true" />
           {t("documents.markSelectedPaid")}
+          {payable.length > 0 && payable.length < selected.length
+            ? ` (${String(payable.length)})`
+            : ""}
         </Button>
+        {selected.some((row) => costs?.[row.id]?.paid === false) ? (
+          <Button
+            size="sm"
+            disabled={paying || supplierRows.length === 0}
+            className="bg-background text-foreground hover:bg-background/90"
+            onClick={() => onPayCosts(supplierRows)}
+          >
+            <ReceiptIcon aria-hidden="true" />
+            {t("cost.markPaid")}
+            {supplierRows.length < selected.length ? ` (${String(supplierRows.length)})` : ""}
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="ghost"

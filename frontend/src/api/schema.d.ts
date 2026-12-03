@@ -588,6 +588,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/mark-supplier-costs-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Supplier Costs Paid */
+        post: operations["documents_mark_supplier_costs_paid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/preview": {
         parameters: {
             query?: never;
@@ -665,7 +682,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Document
-         * @description Delete a draft. Issued documents are never deleted (409).
+         * @description Delete a draft. Numbered documents use the explicit remove-last endpoint.
          */
         delete: operations["documents_delete_document"];
         options?: never;
@@ -1011,6 +1028,77 @@ export interface paths {
          *     level is next) or reminder_not_due (before its day without ``early``).
          */
         post: operations["dunning_write_reminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Removal */
+        get: operations["documents_check_removal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/remove-last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Last Document */
+        post: operations["documents_remove_last_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/supplier-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Supplier Cost */
+        get: operations["documents_get_supplier_cost"];
+        /** Set Supplier Cost */
+        put: operations["documents_set_supplier_cost"];
+        post?: never;
+        /** Delete Supplier Cost */
+        delete: operations["documents_delete_supplier_cost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/supplier-cost/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Supplier Receipt */
+        get: operations["documents_download_supplier_receipt"];
+        /** Save Supplier Receipt */
+        put: operations["documents_save_supplier_receipt"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1787,6 +1875,59 @@ export interface paths {
          */
         get: operations["dunning_reminder_pdf"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Suppliers */
+        get: operations["suppliers_search_suppliers"];
+        put?: never;
+        /** Create Supplier */
+        post: operations["suppliers_create_supplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Supplier Totals */
+        get: operations["suppliers_supplier_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Supplier */
+        get: operations["suppliers_get_supplier"];
+        /** Update Supplier */
+        put: operations["suppliers_update_supplier"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2573,6 +2714,11 @@ export interface components {
              */
             file: string;
         };
+        /** Body_documents_save_supplier_receipt */
+        Body_documents_save_supplier_receipt: {
+            /** File */
+            file: string;
+        };
         /** Body_imports_preview_import */
         Body_imports_preview_import: {
             /** @default skip */
@@ -2748,6 +2894,13 @@ export interface components {
             /** Website */
             website: string;
         };
+        /** ConfirmRemoval */
+        ConfirmRemoval: {
+            /** Confirmed */
+            confirmed: boolean;
+            /** Number */
+            number: string;
+        };
         /** ConfirmResetRequest */
         ConfirmResetRequest: {
             /** Code */
@@ -2870,6 +3023,7 @@ export interface components {
              * @default
              */
             subject: string;
+            supplier_cost?: components["schemas"]["SupplierCostRequest"] | null;
             treatment_override?: components["schemas"]["TaxTreatment"] | null;
             /** @enum {unknown} */
             type: components["schemas"]["DocumentType"];
@@ -2889,6 +3043,33 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** CustomerAddressSchema */
+        CustomerAddressSchema: {
+            /** City */
+            city: string;
+            /**
+             * Country
+             * @enum {string}
+             */
+            country: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+            /**
+             * House Number
+             * @default
+             */
+            house_number: string;
+            /** Postal Code */
+            postal_code: string;
+            /**
+             * Street
+             * @default
+             */
+            street: string;
+            /**
+             * Supplement
+             * @default
+             */
+            supplement: string;
+        };
         /**
          * CustomerKind
          * @enum {string}
@@ -2903,7 +3084,7 @@ export interface components {
         };
         /** CustomerRequest */
         CustomerRequest: {
-            address: components["schemas"]["AddressSchema"];
+            address: components["schemas"]["CustomerAddressSchema"];
             /**
              * Buyer Reference
              * @description Leitweg-ID or fixed buyer reference for e-invoices (German customers)
@@ -2927,7 +3108,7 @@ export interface components {
              */
             default_discount: string;
             default_language?: components["schemas"]["Language"] | null;
-            delivery_address?: components["schemas"]["AddressSchema"] | null;
+            delivery_address?: components["schemas"]["CustomerAddressSchema"] | null;
             /** Email */
             email?: string | null;
             /**
@@ -2966,6 +3147,8 @@ export interface components {
             phone: string;
             /** Print Layout Id */
             print_layout_id?: string | null;
+            /** Provisional */
+            provisional?: boolean | null;
             /**
              * Salutation
              * @default
@@ -2981,7 +3164,7 @@ export interface components {
         };
         /** CustomerResponse */
         CustomerResponse: {
-            address: components["schemas"]["AddressSchema"];
+            address: components["schemas"]["CustomerAddressSchema"];
             /** Archived */
             archived: boolean;
             /** Buyer Reference */
@@ -2999,7 +3182,7 @@ export interface components {
             /** Default Discount */
             default_discount: string;
             default_language: components["schemas"]["Language"] | null;
-            delivery_address: components["schemas"]["AddressSchema"] | null;
+            delivery_address: components["schemas"]["CustomerAddressSchema"] | null;
             /** Display Name */
             display_name: string;
             /** Email */
@@ -3026,6 +3209,11 @@ export interface components {
             phone: string;
             /** Print Layout Id */
             print_layout_id: string | null;
+            /**
+             * Provisional
+             * @default false
+             */
+            provisional: boolean;
             /** Salutation */
             salutation: string;
             /** Tax Exempt */
@@ -3062,6 +3250,8 @@ export interface components {
             expected: components["schemas"]["ExpectedWeekResponse"][];
             /** Figures */
             figures: components["schemas"]["FiguresResponse"][];
+            /** Open Supplier Costs */
+            open_supplier_costs: components["schemas"]["OpenSupplierCostsResponse"][];
             /** Overdue */
             overdue: components["schemas"]["SummaryResponse"][];
             /** Quotes */
@@ -3130,6 +3320,12 @@ export interface components {
             items: components["schemas"]["SummaryResponse"][];
             /** Status Counts */
             status_counts: components["schemas"]["StatusCountResponse"][];
+            /** Supplier Costs */
+            supplier_costs?: {
+                [key: string]: components["schemas"]["SupplierCostResponse"];
+            };
+            /** Supplier Unpaid Count */
+            supplier_unpaid_count: number;
             /** Total */
             total: number;
             /** Totals */
@@ -3415,7 +3611,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        EventKind: "created" | "created_from" | "issued" | "sent" | "accepted" | "declined" | "converted" | "payment_added" | "payment_removed" | "cancelled" | "tax_overridden" | "reminded" | "emailed" | "reminder_emailed" | "imported" | "file_added" | "file_removed" | "written_off" | "write_off_removed";
+        EventKind: "created" | "created_from" | "supplier_estimated" | "supplier_invoice_recorded" | "supplier_invoice_changed" | "supplier_reconciled" | "supplier_unreconciled" | "supplier_paid" | "supplier_unpaid" | "supplier_cost_removed" | "supplier_receipt_added" | "supplier_receipt_replaced" | "issued" | "sent" | "accepted" | "declined" | "converted" | "payment_added" | "payment_removed" | "cancelled" | "tax_overridden" | "reminded" | "emailed" | "reminder_emailed" | "imported" | "file_added" | "file_removed" | "written_off" | "write_off_removed";
         /** EventResponse */
         EventResponse: {
             /**
@@ -4000,11 +4196,27 @@ export interface components {
             done: boolean;
             key: components["schemas"]["OnboardingStep"];
         };
+        /** OpenSupplierCostsResponse */
+        OpenSupplierCostsResponse: {
+            /** Count */
+            count: number;
+            currency: components["schemas"]["Currency"];
+            /** Estimated */
+            estimated: string;
+            /** Total */
+            total: string;
+        };
         /** PasswordResetInfo */
         PasswordResetInfo: {
             /** Location */
             location: string | null;
             method: components["schemas"]["ResetMethod"];
+        };
+        /** PaySupplierCostsRequest */
+        PaySupplierCostsRequest: {
+            /** Document Ids */
+            document_ids: string[];
+            invoice?: components["schemas"]["SupplierInvoicePaymentDetails"] | null;
         };
         /**
          * PaymentCode
@@ -4233,7 +4445,7 @@ export interface components {
          * @description The customer as printed: frozen for issued documents, current for drafts.
          */
         RecipientResponse: {
-            address: components["schemas"]["AddressSchema"];
+            address: components["schemas"]["CustomerAddressSchema"];
             /** Contact Person */
             contact_person: string;
             /** Name */
@@ -4303,6 +4515,13 @@ export interface components {
          * @enum {string}
          */
         Removal: "deleted" | "hidden";
+        /** RemovalCheck */
+        RemovalCheck: {
+            /** Allowed */
+            allowed: boolean;
+            /** Reason */
+            reason: string | null;
+        };
         /** RemovalResponse */
         RemovalResponse: {
             removal: components["schemas"]["Removal"];
@@ -4319,6 +4538,8 @@ export interface components {
         ResetMethod: "file" | "administrator";
         /** RevenueResponse */
         RevenueResponse: {
+            /** After Supplier Costs */
+            after_supplier_costs: string;
             currency: components["schemas"]["Currency"];
             /**
              * Month
@@ -4499,6 +4720,148 @@ export interface components {
             /** Total */
             total: string;
             type: components["schemas"]["DocumentType"];
+        };
+        /** SupplierCostRequest */
+        SupplierCostRequest: {
+            /** Actual */
+            actual?: string | null;
+            currency: components["schemas"]["Currency"];
+            /** Expected */
+            expected: string;
+            /**
+             * Paid
+             * @default false
+             */
+            paid: boolean;
+            /**
+             * Reconciled
+             * @default false
+             */
+            reconciled: boolean;
+            /**
+             * Reference
+             * @default
+             */
+            reference: string;
+            /** Supplier */
+            supplier: string;
+            /** Supplier Id */
+            supplier_id?: number | null;
+        };
+        /** SupplierCostResponse */
+        SupplierCostResponse: {
+            /** Actual */
+            actual: string | null;
+            currency: components["schemas"]["Currency"];
+            /** Expected */
+            expected: string;
+            /** File Name */
+            file_name: string | null;
+            /** Paid */
+            paid: boolean;
+            /** Reconciled */
+            reconciled: boolean;
+            /** Reference */
+            reference: string;
+            /** Supplier */
+            supplier: string;
+            /** Supplier Id */
+            supplier_id: number | null;
+            /** Variance */
+            variance: string | null;
+        };
+        /** SupplierInvoicePaymentDetails */
+        SupplierInvoicePaymentDetails: {
+            /** Actual */
+            actual: string;
+            currency: components["schemas"]["Currency"];
+            /** Reference */
+            reference: string;
+            /** Supplier Id */
+            supplier_id: number;
+        };
+        /** SupplierPage */
+        SupplierPage: {
+            /** Items */
+            items: components["schemas"]["SupplierResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** SupplierRequest */
+        SupplierRequest: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /** Name */
+            name: string;
+            /**
+             * Postal Code
+             * @default
+             */
+            postal_code: string;
+            /**
+             * Street
+             * @default
+             */
+            street: string;
+        };
+        /** SupplierResponse */
+        SupplierResponse: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Postal Code
+             * @default
+             */
+            postal_code: string;
+            /**
+             * Street
+             * @default
+             */
+            street: string;
+        };
+        /** SupplierTotalResponse */
+        SupplierTotalResponse: {
+            /** Actual */
+            actual: string;
+            currency: components["schemas"]["Currency"];
+            /** Jobs */
+            jobs: number;
+            /** Name */
+            name: string;
+            /** Outstanding Estimate */
+            outstanding_estimate: string;
+            /** Supplier Id */
+            supplier_id: number;
         };
         /**
          * Supply
@@ -4938,11 +5301,17 @@ export interface components {
         };
         /** YearToDateResponse */
         YearToDateResponse: {
+            /** After Supplier Costs */
+            after_supplier_costs: string;
             currency: components["schemas"]["Currency"];
             /** Current */
             current: string;
+            /** Estimated Supplier Costs */
+            estimated_supplier_costs: string;
             /** Previous */
             previous: string;
+            /** Supplier Costs */
+            supplier_costs: string;
         };
     };
     responses: never;
@@ -7575,6 +7944,7 @@ export interface operations {
                 offset?: number;
                 include_archived?: boolean;
                 sort?: components["schemas"]["CustomerSort"];
+                include_provisional?: boolean;
             };
             header?: never;
             path?: never;
@@ -8191,6 +8561,9 @@ export interface operations {
                 type?: components["schemas"]["DocumentType"][];
                 status?: components["schemas"]["DisplayStatus"][];
                 customer_id?: string | null;
+                supplier_id?: number | null;
+                supplier_unpaid?: boolean;
+                supplier_currency?: components["schemas"]["Currency"] | null;
                 year?: number | null;
                 sort?: components["schemas"]["DocumentSort"];
             };
@@ -8364,6 +8737,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BulkPaymentsResponse"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_mark_supplier_costs_paid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaySupplierCostsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -10404,6 +10853,540 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReminderResponse"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_check_removal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovalCheck"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_remove_last_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRemoval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_get_supplier_cost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierCostResponse"] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_set_supplier_cost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierCostRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_delete_supplier_cost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_download_supplier_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    documents_save_supplier_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_documents_save_supplier_receipt"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -14303,6 +15286,393 @@ export interface operations {
             };
             /** @description No PDF service configured or reachable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suppliers_search_suppliers: {
+        parameters: {
+            query?: {
+                q?: string;
+                include_archived?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suppliers_create_supplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suppliers_supplier_totals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTotalResponse"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suppliers_get_supplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suppliers_update_supplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

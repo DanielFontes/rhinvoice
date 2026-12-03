@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
@@ -23,8 +24,28 @@ if TYPE_CHECKING:
         DocumentStatus,
         DocumentType,
     )
+    from rhinvoice.domain.document.supplier_cost import SupplierCost
     from rhinvoice.domain.document.write_off import WriteOff
     from rhinvoice.domain.shared.money import Currency, Money
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierCostBreakdown:
+    billed: Decimal = Decimal(0)
+    estimated: Decimal = Decimal(0)
+    """Expected net amounts only for jobs without an actual amount."""
+
+    @property
+    def total(self) -> Decimal:
+        return self.billed + self.estimated
+
+
+@dataclass(frozen=True, slots=True)
+class OpenSupplierCosts:
+    currency: Currency
+    count: int
+    total: Decimal
+    estimated: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +87,9 @@ class DocumentQuery:
     sort: DocumentSort = DocumentSort.CREATED_AT
     direction: SortDirection = SortDirection.DESC
     page: PageRequest = field(default_factory=PageRequest)
+    supplier_id: int | None = None
+    supplier_unpaid: bool = False
+    supplier_currency: Currency | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +135,7 @@ class DocumentFacets:
     """
     years: list[int]
     """Years with documents of the selected types, newest first."""
+    supplier_unpaid_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +154,7 @@ class MonthlyRevenue:
     """First day of the month."""
     currency: Currency
     net: Money
+    supplier_costs: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,9 +181,16 @@ class DocumentRepository(Protocol):
     def add(self, document: Document, index: DocumentIndex) -> None: ...
     def update(self, document: Document, index: DocumentIndex) -> None: ...
     def delete(self, document_id: UUID) -> None: ...
+    def lock_for_removal(self) -> None: ...
+    def has_newer_numbered(self, document: Document) -> bool: ...
+    def delete_numbered(self, document_ids: Sequence[UUID]) -> None: ...
     def number_exists(self, document_type: DocumentType, number: str) -> bool: ...
     def latest_issue_date(self, document_type: DocumentType) -> date | None:
         """Issue date of the most recently dated issued document of the type."""
+        ...
+
+    def has_customer_business(self, customer_id: UUID, today: date) -> bool:
+        """Check for invoices or quotes that are still open or have been accepted."""
         ...
 
     def search(self, query: DocumentQuery) -> Page[DocumentSummary]: ...
@@ -169,6 +202,12 @@ class DocumentRepository(Protocol):
         ...
 
     def facets(self, query: DocumentQuery) -> DocumentFacets: ...
+    def costs_of(self, ids: Sequence[UUID]) -> dict[UUID, tuple[SupplierCost, str | None]]: ...
+    def save_cost(self, document_id: UUID, cost: SupplierCost) -> None: ...
+    def delete_cost(self, document_id: UUID) -> None: ...
+    def save_receipt(self, document_id: UUID, name: str, content: bytes) -> None: ...
+    def receipt(self, document_id: UUID) -> tuple[str, bytes] | None: ...
+
     def get_pdf(self, document_id: UUID) -> bytes | None:
         """Return the archived PDF of an issued document, if there is one."""
         ...
@@ -204,14 +243,19 @@ class DocumentRepository(Protocol):
         self, document_id: UUID, attachment_id: UUID
     ) -> tuple[Attachment, bytes] | None: ...
 
+    def open_supplier_costs(self) -> list[OpenSupplierCosts]: ...
     def figures(self, today: date) -> list[CurrencyFigures]: ...
-    def revenue_by_month(self, since: date) -> list[MonthlyRevenue]: ...
+    def revenue_by_month(self, since: date, until: date | None = None) -> list[MonthlyRevenue]: ...
     def revenue_by_customer(self, since: date) -> list[CustomerRevenue]:
         """Net revenue per customer and currency of the invoices and cancellations since."""
         ...
 
     def revenue_between(self, start: date, end: date) -> dict[Currency, Money]:
         """Net revenue per currency of the invoices and cancellations issued in the days."""
+        ...
+
+    def supplier_costs_between(self, start: date, end: date) -> dict[Currency, SupplierCostBreakdown]:
+        """Costs by their own currency and the issue date of the sales invoice."""
         ...
 
     def days_to_pay(self, since: date) -> list[tuple[Currency, int]]:

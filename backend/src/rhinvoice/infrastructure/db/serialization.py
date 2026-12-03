@@ -144,6 +144,7 @@ def customer_to_json(customer: Customer) -> Json:
         ),
         "note": customer.note,
         "archived": customer.archived,
+        "provisional": customer.provisional,
     }
 
 
@@ -178,6 +179,7 @@ def customer_from_json(data: Json) -> Customer:
         delivery_address=None if delivery is None else address_from_json(delivery),
         note=data["note"],
         archived=data["archived"],
+        provisional=data.get("provisional", False),
     )
 
 

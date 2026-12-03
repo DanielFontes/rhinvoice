@@ -20,13 +20,17 @@ import { SETTINGS_TABS, type SettingsTab } from "@/app/pages/settings-tabs";
 import { companyQuery } from "@/features/company/api";
 import { parseListSearch, type ListSearch } from "@/features/shared/list-search";
 import {
+  CUSTOMER_LIST_DEFAULTS,
+  parseCustomerListSearch,
+  type CustomerListSearch,
+} from "@/features/customers/customer-list-search";
+import {
   DOCUMENT_LIST_DEFAULTS,
   parseDocumentListSearch,
   type DocumentListSearch,
   type ListKind,
 } from "@/features/documents/document-list-search";
 
-const CUSTOMER_SORTS = ["number", "name", "city", "created_at"] as const;
 const LIST_DEFAULTS = { q: "", archived: false, sort: "number", dir: "asc", page: 1 } as const;
 const ARTICLE_SORTS = ["number", "name", "group", "created_at"] as const;
 
@@ -63,6 +67,18 @@ const ImportPage = lazyRouteComponent(
   "ImportPage",
 );
 const SettingsPage = lazyRouteComponent(() => import("@/app/pages/settings-page"), "SettingsPage");
+const SupplierListPage = lazyRouteComponent(
+  () => import("@/features/suppliers/supplier-list-page"),
+  "SupplierListPage",
+);
+const SupplierPage = lazyRouteComponent(
+  () => import("@/features/suppliers/supplier-page"),
+  "SupplierPage",
+);
+const SupplierInvoices = lazyRouteComponent(
+  () => import("@/features/documents/supplier-invoices"),
+  "SupplierInvoices",
+);
 const CustomerListPage = lazyRouteComponent(
   () => import("@/features/customers/customer-list-page"),
   "CustomerListPage",
@@ -273,23 +289,39 @@ const documentRoute = createRoute({
   },
 });
 
+const suppliersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/suppliers",
+  component: SupplierListPage,
+});
+
+const supplierRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/suppliers/$supplierId",
+  component: function SupplierRoute() {
+    const { supplierId } = supplierRoute.useParams();
+    const id = Number(supplierId);
+    return (
+      <SupplierPage key={supplierId} id={id} invoices={<SupplierInvoices supplierId={id} />} />
+    );
+  },
+});
+
 const customersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/customers",
   // Optional in links; defaults are applied when reading.
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): Partial<ListSearch<(typeof CUSTOMER_SORTS)[number]>> =>
-    parseListSearch(search, CUSTOMER_SORTS, "number"),
+  validateSearch: (search: Record<string, unknown>): Partial<CustomerListSearch> =>
+    parseCustomerListSearch(search),
   // Keep URLs short: default values are not written into the address bar.
-  search: { middlewares: [stripSearchParams(LIST_DEFAULTS)] },
+  search: { middlewares: [stripSearchParams(CUSTOMER_LIST_DEFAULTS)] },
   component: function CustomersRoute() {
-    const search = parseListSearch(customersRoute.useSearch(), CUSTOMER_SORTS, "number");
+    const search = parseCustomerListSearch(customersRoute.useSearch());
     const navigate = customersRoute.useNavigate();
     return (
       <CustomerListPage
         search={search}
-        onSearchChange={(update: Partial<ListSearch<(typeof CUSTOMER_SORTS)[number]>>) =>
+        onSearchChange={(update) =>
           void navigate({ search: (previous) => ({ ...previous, ...update }), replace: true })
         }
       />
@@ -465,6 +497,8 @@ const routeTree = rootRoute.addChildren([
     newPlanRoute,
     planRoute,
     customersRoute,
+    suppliersRoute,
+    supplierRoute,
     customerImportRoute,
     newCustomerRoute,
     customerRoute,

@@ -1,9 +1,4 @@
-"""Postal address.
-
-Structured according to the Swiss QR-bill (Implementation Guidelines v2.3:
-only structured addresses since November 2025) so that it can be printed on
-the payment part without conversion. Field lengths follow those guidelines.
-"""
+"""Structured postal address. Creditors use the shorter QR-bill field lengths."""
 
 from __future__ import annotations
 
@@ -15,11 +10,12 @@ from rhinvoice.domain.shared.text import clean_text
 if TYPE_CHECKING:
     from rhinvoice.domain.shared.country import CountryCode
 
-MAX_STREET = 70
+MAX_ADDRESS_TEXT = 254
+MAX_CREDITOR_STREET = 70
 MAX_HOUSE_NUMBER = 16
-MAX_SUPPLEMENT = 70
+MAX_CREDITOR_SUPPLEMENT = 70
 MAX_POSTAL_CODE = 16
-MAX_CITY = 35
+MAX_CREDITOR_CITY = 35
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +29,9 @@ class Address:
     """Additional line such as "c/o", "Postfach 12" or a department."""
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "street", clean_text(self.street, "street", max_length=MAX_STREET))
+        object.__setattr__(
+            self, "street", clean_text(self.street, "street", max_length=MAX_ADDRESS_TEXT)
+        )
         object.__setattr__(
             self,
             "house_number",
@@ -42,7 +40,7 @@ class Address:
         object.__setattr__(
             self,
             "supplement",
-            clean_text(self.supplement, "supplement", max_length=MAX_SUPPLEMENT),
+            clean_text(self.supplement, "supplement", max_length=MAX_ADDRESS_TEXT),
         )
         object.__setattr__(
             self,
@@ -52,8 +50,13 @@ class Address:
         object.__setattr__(
             self,
             "city",
-            clean_text(self.city, "city", max_length=MAX_CITY, required=True),
+            clean_text(self.city, "city", max_length=MAX_ADDRESS_TEXT, required=True),
         )
+
+    def validate_creditor_lengths(self) -> None:
+        clean_text(self.street, "street", max_length=MAX_CREDITOR_STREET)
+        clean_text(self.supplement, "supplement", max_length=MAX_CREDITOR_SUPPLEMENT)
+        clean_text(self.city, "city", max_length=MAX_CREDITOR_CITY)
 
     @property
     def street_line(self) -> str:

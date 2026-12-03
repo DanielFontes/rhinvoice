@@ -71,6 +71,8 @@ UNIQUE_VIOLATIONS: dict[str, tuple[str, str]] = {
 def integrity_error_response(error: IntegrityError) -> JSONResponse:
     diagnostics = getattr(error.orig, "diag", None)
     constraint = getattr(diagnostics, "constraint_name", None)
+    if constraint == "uq_suppliers_name":
+        return error_response(409, "supplier_name_taken", "supplier name already in use")
     field, message = UNIQUE_VIOLATIONS.get(
         str(constraint),
         ("", "the change conflicts with existing data, please reload and try again"),

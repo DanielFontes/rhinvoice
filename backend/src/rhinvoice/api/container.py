@@ -26,6 +26,7 @@ from rhinvoice.application.mail.handlers import MailHandlers
 from rhinvoice.application.numbering.handlers import NumberingHandlers
 from rhinvoice.application.onboarding.handlers import OnboardingHandlers
 from rhinvoice.application.recurring.handlers import RecurringHandlers
+from rhinvoice.application.supplier.handlers import SupplierHandlers
 from rhinvoice.application.support.handlers import SupportHandlers
 from rhinvoice.application.tax.handlers import TaxRateHandlers
 from rhinvoice.application.text.handlers import TextHandlers
@@ -63,6 +64,7 @@ class Container:
     identity: IdentityHandlers
     password_reset: PasswordReset
     company: CompanyHandlers
+    suppliers: SupplierHandlers
     customers: CustomerHandlers
     articles: ArticleHandlers
     tax_rates: TaxRateHandlers
@@ -197,6 +199,7 @@ def build_container(
             effective_clock,
         ),
         company=company,
+        suppliers=SupplierHandlers(uow),
         customers=customers,
         articles=articles,
         tax_rates=TaxRateHandlers(uow=uow),

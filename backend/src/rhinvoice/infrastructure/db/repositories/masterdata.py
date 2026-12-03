@@ -358,6 +358,7 @@ def _customer_from_row(row: RowMapping) -> Customer:
         delivery_address=_address_from_row(row, "delivery_") if has_delivery else None,
         note=row["note"],
         archived=row["archived"],
+        provisional=row["provisional"],
     )
 
 
@@ -390,6 +391,7 @@ def _customer_values(customer: Customer) -> dict[str, Any]:
         "print_layout_id": customer.print_layout_id,
         "note": customer.note,
         "archived": customer.archived,
+        "provisional": customer.provisional,
         "created_at": customer.created_at,
     }
 
@@ -435,14 +437,11 @@ class SqlCustomerRepository:
     def __init__(self, connection: Connection) -> None:
         self._connection = connection
 
-    def get(self, customer_id: UUID) -> Customer | None:
-        row = (
-            self._connection.execute(
-                select(customers).where(customers.c.id == customer_id),
-            )
-            .mappings()
-            .first()
-        )
+    def get(self, customer_id: UUID, *, for_update: bool = False) -> Customer | None:
+        statement = select(customers).where(customers.c.id == customer_id)
+        if for_update:
+            statement = statement.with_for_update()
+        row = self._connection.execute(statement).mappings().first()
         return None if row is None else _customer_from_row(row)
 
     def number_exists(self, number: str, *, exclude_id: UUID | None = None) -> bool:
@@ -469,6 +468,8 @@ class SqlCustomerRepository:
         conditions: list[ColumnElement[bool]] = [true()]
         if not query.include_archived:
             conditions.append(customers.c.archived.is_(False))
+        if not query.include_provisional:
+            conditions.append(customers.c.provisional.is_(False))
         if query.search.strip():
             conditions.append(
                 text_match(

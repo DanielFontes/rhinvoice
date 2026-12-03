@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 from rhinvoice.application.common import MAX_PAGE_SIZE, AddressInput, PageRequest, SortDirection
 from rhinvoice.domain.company.print_layout import MAX_INFO_KEY
+from rhinvoice.domain.shared.address import (
+    MAX_ADDRESS_TEXT,
+    MAX_CREDITOR_CITY,
+    MAX_CREDITOR_STREET,
+    MAX_CREDITOR_SUPPLEMENT,
+)
 from rhinvoice.domain.shared.country import ISO_3166_ALPHA2
 
 if TYPE_CHECKING:
@@ -80,11 +86,11 @@ def field_values(values: FieldValues) -> tuple[tuple[str, str], ...]:
 class AddressFields(ApiModel):
     """Address lines without the country (which differs per use)."""
 
-    street: str = text(70)
+    street: str = text(MAX_CREDITOR_STREET)
     house_number: str = text(16)
-    supplement: str = text(70)
+    supplement: str = text(MAX_CREDITOR_SUPPLEMENT)
     postal_code: str = text(16, required=True)
-    city: str = text(35, required=True)
+    city: str = text(MAX_CREDITOR_CITY, required=True)
 
     def to_input_with(self, country: str) -> AddressInput:
         return AddressInput(
@@ -104,7 +110,7 @@ class AddressSchema(AddressFields):
         return self.to_input_with(self.country)
 
     @classmethod
-    def of(cls, address: Address) -> AddressSchema:
+    def of(cls, address: Address) -> Self:
         return cls(
             street=address.street,
             house_number=address.house_number,
@@ -113,6 +119,12 @@ class AddressSchema(AddressFields):
             city=address.city,
             country=address.country.value,
         )
+
+
+class CustomerAddressSchema(AddressSchema):
+    street: str = text(MAX_ADDRESS_TEXT)
+    supplement: str = text(MAX_ADDRESS_TEXT)
+    city: str = text(MAX_ADDRESS_TEXT, required=True)
 
 
 class PageMeta(ApiModel):
