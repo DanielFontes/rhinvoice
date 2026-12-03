@@ -14,6 +14,12 @@ before 1.0, minor versions may contain breaking changes.
 - Track subcontracted work privately on each invoice. Compare the expected and invoiced net cost,
   record the supplier's invoice number and payment, and keep its PDF or XML receipt internally.
 
+### Fixed
+- QR-bills in EUR always pay to the IBAN with a creditor reference (`RF…`), also when the
+  account has a QR-IBAN. Since the SIX Implementation Guidelines QR-bill 2.4 (valid from
+  14 November 2026) the QR-IBAN with QR reference is for CHF only. The embedded e-invoice names
+  the same IBAN as a SEPA transfer.
+
 ## [0.16.0] – 2026-11-29
 
 ### Added
