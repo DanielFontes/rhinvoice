@@ -53,6 +53,17 @@ describe("parseDocumentListSearch", () => {
       expect(read({ customer }).customer).toBe("");
     }
   });
+
+  it("keeps additional currencies in the open subcontractor costs view", () => {
+    expect(
+      parseDocumentListSearch({ view: "supplier_unpaid", supplierCurrency: "USD" }, "invoice")
+        .supplierCurrency,
+    ).toBe("USD");
+    expect(
+      parseDocumentListSearch({ view: "open", supplierCurrency: "USD" }, "invoice")
+        .supplierCurrency,
+    ).toBe("all");
+  });
 });
 
 describe("viewFilter", () => {

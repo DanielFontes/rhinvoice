@@ -3,10 +3,9 @@ from typing import Annotated, Self
 from fastapi import APIRouter, Query
 
 from rhinvoice.api.dependencies import ContainerDep, CurrentUser
-from rhinvoice.api.schemas import ERROR_RESPONSES, ApiModel, text
+from rhinvoice.api.schemas import ERROR_RESPONSES, ApiModel, Currency, text
 from rhinvoice.application.common import MAX_PAGE_SIZE, PageRequest
 from rhinvoice.application.supplier.handlers import Supplier, SupplierDetails
-from rhinvoice.domain.shared.money import Currency
 
 router = APIRouter(prefix="/api/suppliers", tags=["suppliers"], responses=ERROR_RESPONSES)
 

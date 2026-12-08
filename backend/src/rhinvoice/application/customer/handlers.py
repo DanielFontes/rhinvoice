@@ -10,6 +10,7 @@ from rhinvoice.application.common import AddressInput, optional_email, optional_
 from rhinvoice.application.company.handlers import check_print_layout
 from rhinvoice.application.errors import ConflictError, NotFoundError
 from rhinvoice.application.numbering.handlers import allocate_number
+from rhinvoice.domain.company.currency_list import ListedCurrency, chosen_currency
 from rhinvoice.domain.customer.customer import Customer, CustomerKind
 from rhinvoice.domain.numbering.sequence import SequenceKind
 from rhinvoice.domain.shared.errors import ValidationError
@@ -17,7 +18,7 @@ from rhinvoice.domain.shared.identifier import new_id
 from rhinvoice.domain.shared.money import parse_decimal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from uuid import UUID
 
     from rhinvoice.application.common import Page
@@ -79,7 +80,12 @@ class CustomerHandlers:
         with self.uow() as uow:
             number = command.number.strip() or next_free_customer_number(uow, self.clock.today())
             customer = build_customer(
-                new_id(), number, command, now=self.clock.now(), existing=None
+                new_id(),
+                number,
+                command,
+                now=self.clock.now(),
+                existing=None,
+                currencies=uow.currencies.list(),
             )
             # A provisional customer becomes active when their first document is saved.
             if customer.provisional:
@@ -95,7 +101,12 @@ class CustomerHandlers:
             existing = self._require(uow, customer_id, for_update=True)
             number = command.number.strip() or existing.number
             customer = build_customer(
-                customer_id, number, command, now=self.clock.now(), existing=existing
+                customer_id,
+                number,
+                command,
+                now=self.clock.now(),
+                existing=existing,
+                currencies=uow.currencies.list(),
             )
             if existing.provisional and not customer.provisional:
                 customer = customer.restore()
@@ -141,13 +152,14 @@ def _created_at(command: SaveCustomer, *, now: datetime, existing: Customer | No
     return datetime.combine(since, time(), tzinfo=UTC)
 
 
-def build_customer(
+def build_customer(  # noqa: PLR0913 - the command and what it is built against
     customer_id: UUID,
     number: str,
     command: SaveCustomer,
     *,
     now: datetime,
     existing: Customer | None,
+    currencies: Sequence[ListedCurrency],
 ) -> Customer:
     """Build the customer of a create or update command; raise ValidationError if invalid."""
     return Customer(
@@ -166,7 +178,16 @@ def build_customer(
         vat_number=optional_vat_number(command.vat_number),
         buyer_reference=command.buyer_reference,
         group=command.group,
-        default_currency=command.default_currency,
+        default_currency=(
+            None
+            if command.default_currency is None
+            else chosen_currency(
+                currencies,
+                command.default_currency,
+                field="default_currency",
+                kept=None if existing is None else existing.default_currency,
+            )
+        ),
         default_language=command.default_language,
         tax_exempt=command.tax_exempt,
         default_discount=parse_decimal(command.default_discount or "0", "default_discount"),

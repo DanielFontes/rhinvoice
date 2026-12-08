@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from rhinvoice.application.backup.handlers import BackupHandlers
 from rhinvoice.application.catalog.handlers import ArticleHandlers
 from rhinvoice.application.catalog.units import UnitHandlers
+from rhinvoice.application.company.currencies import CurrencyHandlers
 from rhinvoice.application.company.handlers import CompanyHandlers
 from rhinvoice.application.customer.handlers import CustomerHandlers
 from rhinvoice.application.demo.handlers import DemoHandlers
@@ -69,6 +70,7 @@ class Container:
     articles: ArticleHandlers
     tax_rates: TaxRateHandlers
     units: UnitHandlers
+    currencies: CurrencyHandlers
     numbering: NumberingHandlers
     documents: DocumentHandlers
     dashboard: DashboardHandlers
@@ -204,6 +206,7 @@ def build_container(
         articles=articles,
         tax_rates=TaxRateHandlers(uow=uow),
         units=UnitHandlers(uow=uow),
+        currencies=CurrencyHandlers(uow=uow),
         numbering=NumberingHandlers(uow=uow, clock=effective_clock),
         idempotency=IdempotencyHandlers(uow=uow, clock=effective_clock),
         documents=documents,

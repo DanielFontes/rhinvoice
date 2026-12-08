@@ -61,6 +61,8 @@ import {
   type DocumentListSearch,
   type ListKind,
 } from "@/features/documents/document-list-search";
+import { isCurrencyCode } from "@/features/shared/currencies-api";
+import { CurrencyOptions } from "@/features/shared/currency-options";
 import { DocumentStatusBadge } from "@/features/shared/document-status";
 import { FormAlert } from "@/features/shared/form-alert";
 import { PAGE_SIZE } from "@/features/shared/list-search";
@@ -425,14 +427,15 @@ function Filters({ kind, search, term, onTermChange, data, onSearchChange }: Fil
             onChange={(event) => {
               const value = event.target.value;
               onSearchChange({
-                supplierCurrency: value === "CHF" || value === "EUR" ? value : "all",
+                supplierCurrency: isCurrencyCode(value) ? value : "all",
                 page: 1,
               });
             }}
           >
             <option value="all">{t("documents.allCurrencies")}</option>
-            <option value="EUR">EUR</option>
-            <option value="CHF">CHF</option>
+            <CurrencyOptions
+              kept={search.supplierCurrency === "all" ? null : search.supplierCurrency}
+            />
           </NativeSelect>
         )}
         <div className="flex w-full items-center gap-1 md:w-72">

@@ -10,6 +10,7 @@ from rhinvoice.api.schemas import (
     ERROR_RESPONSES,
     PERCENT_PATTERN,
     ApiModel,
+    Currency,
     CustomerAddressSchema,
     SearchParams,
     plain_number,
@@ -20,7 +21,6 @@ from rhinvoice.application.customer.ports import CustomerQuery, CustomerSort
 from rhinvoice.domain.customer.customer import MAX_NAME, Customer, CustomerKind
 from rhinvoice.domain.shared.email import EMAIL_PATTERN
 from rhinvoice.domain.shared.language import Language
-from rhinvoice.domain.shared.money import Currency
 
 router = APIRouter(prefix="/api/customers", tags=["customers"], responses=ERROR_RESPONSES)
 

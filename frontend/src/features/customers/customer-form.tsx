@@ -29,6 +29,7 @@ import { FormFooter } from "@/features/shared/form-footer";
 import { applyServerErrors } from "@/features/shared/server-errors";
 import { useErrorMessage } from "@/features/shared/use-error-message";
 import { asksForBuyerReference } from "@/lib/xrechnung";
+import { CurrencyOptions } from "@/features/shared/currency-options";
 
 interface CustomerFormProps {
   readonly defaultValues: CustomerFormValues;
@@ -225,8 +226,7 @@ export function CustomerForm({
           <Field label={t("customers.defaultCurrency")} error={error("default_currency")}>
             <NativeSelect id="default_currency" {...form.register("default_currency")}>
               <option value="">{t("common.useDefault")}</option>
-              <option value="CHF">CHF</option>
-              <option value="EUR">EUR</option>
+              <CurrencyOptions kept={defaultValues.default_currency} />
             </NativeSelect>
           </Field>
           <Field label={t("customers.defaultLanguage")} error={error("default_language")}>

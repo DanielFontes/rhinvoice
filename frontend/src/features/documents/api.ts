@@ -10,6 +10,7 @@ import {
 import { api, CLIENT_HEADER, unwrap, type components } from "@/api/client";
 import { fetchFile } from "@/features/shared/file-download";
 import { markItemsPaid } from "@/features/documents/paid-rows";
+import type { Currency } from "@/features/shared/currencies-api";
 import {
   useIdempotentMutation,
   type IdempotencyHeaders,
@@ -40,7 +41,7 @@ export interface DocumentListParams {
   readonly customerId?: string;
   readonly supplierId?: number;
   readonly supplierUnpaid?: boolean;
-  readonly supplierCurrency?: components["schemas"]["Currency"];
+  readonly supplierCurrency?: Currency;
   readonly year?: number;
   readonly q: string;
   readonly sort: DocumentSort;

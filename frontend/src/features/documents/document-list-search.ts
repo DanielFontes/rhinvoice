@@ -4,6 +4,7 @@ import type {
   DocumentSummary,
   DocumentType,
 } from "@/features/documents/api";
+import { isCurrencyCode, type Currency } from "@/features/shared/currencies-api";
 
 export type ListKind = "invoice" | "quote";
 
@@ -40,7 +41,7 @@ export interface DocumentListSearch {
   readonly view: DocumentView;
   /** Calendar year of the document date, or "all". */
   readonly year: number | "all";
-  readonly supplierCurrency: "CHF" | "EUR" | "all";
+  readonly supplierCurrency: Currency | "all";
   /** Id of the customer to show, or "" for all customers. */
   readonly customer: string;
   readonly sort: DocumentSort;
@@ -74,13 +75,15 @@ export function parseDocumentListSearch(
   const pageNumber = Number(raw["page"]);
   const year = Number(raw["year"]);
   const customer = raw["customer"];
+  const supplierCurrency = raw["supplierCurrency"];
   return {
     q: typeof raw["q"] === "string" ? raw["q"].slice(0, 100) : "",
     view: view as DocumentView,
     supplierCurrency:
       view === "supplier_unpaid" &&
-      (raw["supplierCurrency"] === "CHF" || raw["supplierCurrency"] === "EUR")
-        ? raw["supplierCurrency"]
+      typeof supplierCurrency === "string" &&
+      isCurrencyCode(supplierCurrency)
+        ? supplierCurrency
         : "all",
     year: Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR ? year : "all",
     customer: typeof customer === "string" && UUID.test(customer) ? customer.toLowerCase() : "",

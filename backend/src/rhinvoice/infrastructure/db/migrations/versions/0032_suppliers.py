@@ -1,6 +1,7 @@
 """Give each subcontractor a stable ID and link existing internal costs."""
 
 from collections.abc import Sequence
+from importlib import import_module
 
 import sqlalchemy as sa
 from alembic import op
@@ -12,6 +13,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Upstream also used revision 0031. Its installations already have currencies,
+    # but still need the fork's supplier costs before this migration can link them.
+    if not sa.inspect(op.get_bind()).has_table("supplier_costs"):
+        import_module(
+            "rhinvoice.infrastructure.db.migrations.versions.0031_supplier_costs"
+        ).upgrade()
     op.create_table(
         "suppliers",
         sa.Column("id", sa.Integer(), primary_key=True),
