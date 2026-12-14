@@ -32,6 +32,7 @@ class CustomerRequest(ApiModel):
     salutation: str = text(50)
     first_name: str = text(MAX_NAME)
     last_name: str = text(MAX_NAME)
+    department: str = text(70)
     contact_person: str = text(MAX_NAME)
     address: CustomerAddressSchema
     delivery_address: CustomerAddressSchema | None = None
@@ -63,6 +64,7 @@ class CustomerRequest(ApiModel):
             salutation=self.salutation,
             first_name=self.first_name,
             last_name=self.last_name,
+            department=self.department,
             contact_person=self.contact_person,
             email=self.email,
             phone=self.phone,
@@ -92,6 +94,7 @@ class CustomerResponse(ApiModel):
     salutation: str
     first_name: str
     last_name: str
+    department: str
     contact_person: str
     address: CustomerAddressSchema
     delivery_address: CustomerAddressSchema | None
@@ -122,6 +125,7 @@ class CustomerResponse(ApiModel):
             salutation=customer.salutation,
             first_name=customer.first_name,
             last_name=customer.last_name,
+            department=customer.department,
             contact_person=customer.contact_person,
             address=CustomerAddressSchema.of(customer.address),
             delivery_address=(

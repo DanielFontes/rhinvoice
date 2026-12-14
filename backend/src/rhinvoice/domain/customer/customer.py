@@ -47,6 +47,8 @@ class Customer:
     salutation: str = ""
     first_name: str = ""
     last_name: str = ""
+    department: str = ""
+    """Department of a company, printed right below its name (#118); persons have none."""
     contact_person: str = ""
     """Attention line for companies ("z. Hd.")."""
     email: EmailAddress | None = None
@@ -95,6 +97,12 @@ class Customer:
                 max_length=MAX_NAME,
                 required=self.kind is CustomerKind.PERSON,
             ),
+        )
+        self._set(
+            "department",
+            clean_text(self.department, "department", max_length=70)
+            if self.kind is CustomerKind.COMPANY
+            else "",
         )
         self._set(
             "contact_person",

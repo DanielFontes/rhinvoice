@@ -1,5 +1,7 @@
 """Expand customer names and addresses to 254 characters per field."""
 
+from importlib import import_module
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -23,6 +25,9 @@ _CUSTOMER_COLUMNS = (
 
 
 def upgrade() -> None:
+    # Upstream revision 0032 added departments instead of the fork's supplier tables.
+    if not sa.inspect(op.get_bind()).has_table("suppliers"):
+        import_module("rhinvoice.infrastructure.db.migrations.versions.0032_suppliers").upgrade()
     for column, old_length in _CUSTOMER_COLUMNS:
         op.alter_column(
             "customers", column, existing_type=sa.String(old_length), type_=sa.String(254)

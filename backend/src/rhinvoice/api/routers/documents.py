@@ -454,6 +454,7 @@ class RecipientResponse(ApiModel):
     """The customer as printed: frozen for issued documents, current for drafts."""
 
     name: str
+    department: str
     contact_person: str
     address: CustomerAddressSchema
     vat_number: str | None
@@ -548,6 +549,7 @@ class DocumentResponse(ApiModel):
                 if party is None
                 else RecipientResponse(
                     name=party.display_name,
+                    department=party.department,
                     contact_person=party.contact_person,
                     address=CustomerAddressSchema.of(party.address),
                     vat_number=None if party.vat_number is None else str(party.vat_number),
